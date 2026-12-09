@@ -1,0 +1,107 @@
+% A sample CV for trying AutoApply. Alex Morgan is not a real person.
+% Upload it in Profile -> CV, or replace it with your own LaTeX CV.
+\documentclass[letterpaper,11pt]{article}
+
+\usepackage[empty]{fullpage}
+\usepackage{titlesec}
+\usepackage[usenames,dvipsnames]{color}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tabularx}
+
+\pagestyle{empty}
+\addtolength{\oddsidemargin}{-0.5in}
+\addtolength{\textwidth}{1in}
+\addtolength{\topmargin}{-.5in}
+\addtolength{\textheight}{1.0in}
+\urlstyle{same}
+\raggedright
+\setlength{\tabcolsep}{0in}
+
+\titleformat{\section}{\vspace{-4pt}\scshape\raggedright\large}{}{0em}{}[\color{black}\titlerule\vspace{-5pt}]
+
+\newcommand{\resumeItem}[1]{\item\small{#1 \vspace{-2pt}}}
+\newcommand{\resumeSubheading}[4]{
+  \vspace{-2pt}\item
+    \begin{tabular*}{0.97\textwidth}[t]{l@{\extracolsep{\fill}}r}
+      \textbf{#1} & #2 \\
+      \textit{\small#3} & \textit{\small #4} \\
+    \end{tabular*}\vspace{-7pt}
+}
+\newcommand{\resumeProjectHeading}[2]{
+    \item
+    \begin{tabular*}{0.97\textwidth}{l@{\extracolsep{\fill}}r}
+      \small#1 & #2 \\
+    \end{tabular*}\vspace{-7pt}
+}
+\renewcommand\labelitemii{$\vcenter{\hbox{\tiny$\bullet$}}$}
+\newcommand{\resumeSubHeadingListStart}{\begin{itemize}[leftmargin=0.15in, label={}]}
+\newcommand{\resumeSubHeadingListEnd}{\end{itemize}}
+\newcommand{\resumeItemListStart}{\begin{itemize}}
+\newcommand{\resumeItemListEnd}{\end{itemize}\vspace{-5pt}}
+
+\begin{document}
+
+\begin{center}
+    \textbf{\Huge \scshape Alex Morgan} \\ \vspace{1pt}
+    \small +1 555 010 0199 $|$ \href{mailto:alex.morgan@example.com}{alex.morgan@example.com} $|$
+    \href{https://github.com/alexmorgan-example}{github.com/alexmorgan-example}
+\end{center}
+
+\section{Education}
+  \resumeSubHeadingListStart
+    \resumeSubheading
+      {Example State University}{Springfield}
+      {Bachelor of Science in Computer Science, GPA 3.8/4.0}{Sep. 2024 -- May 2028}
+  \resumeSubHeadingListEnd
+
+\section{Experience}
+  \resumeSubHeadingListStart
+    \resumeSubheading
+      {Teaching Assistant, Data Structures}{Sep. 2025 -- Present}
+      {Example State University}{Springfield}
+      \resumeItemListStart
+        \resumeItem{Led weekly lab sessions for 40 students on trees, graphs and dynamic programming}
+        \resumeItem{Wrote automated Python graders that cut grading time per assignment by 60\%}
+      \resumeItemListEnd
+    \resumeSubheading
+      {Software Developer (part-time)}{Jun. 2025 -- Aug. 2025}
+      {Campus Bike Share}{Springfield}
+      \resumeItemListStart
+        \resumeItem{Built a REST API in FastAPI and PostgreSQL to track 300 bikes across 12 stations}
+        \resumeItem{Added a React dashboard showing live availability, used by 2,000 riders a month}
+        \resumeItem{Set up GitHub Actions CI with unit tests, catching regressions before each release}
+      \resumeItemListEnd
+  \resumeSubHeadingListEnd
+
+\section{Projects}
+    \resumeSubHeadingListStart
+      \resumeProjectHeading
+          {\textbf{StudyBuddy} $|$ \emph{TypeScript, Node.js, WebSockets}}{2025}
+          \resumeItemListStart
+            \resumeItem{Real-time study rooms with shared notes and a Pomodoro timer; 500 sign-ups in the first month}
+          \resumeItemListEnd
+      \resumeProjectHeading
+          {\textbf{Transit Delay Predictor} $|$ \emph{Python, pandas, scikit-learn}}{2024}
+          \resumeItemListStart
+            \resumeItem{Trained a gradient-boosting model on 2 years of open transit data to predict bus delays}
+            \resumeItem{Served predictions through a small Flask app with a map view}
+          \resumeItemListEnd
+      \resumeProjectHeading
+          {\textbf{Raytracer} $|$ \emph{C++}}{2024}
+          \resumeItemListStart
+            \resumeItem{A multithreaded raytracer with reflections, soft shadows and a BVH for fast scenes}
+          \resumeItemListEnd
+    \resumeSubHeadingListEnd
+
+\section{Technical Skills}
+ \begin{itemize}[leftmargin=0.15in, label={}]
+    \small{\item{
+     \textbf{Languages}{: Python, TypeScript, JavaScript, C++, SQL, Java} \\
+     \textbf{Frameworks}{: FastAPI, React, Node.js, Flask, pandas, scikit-learn} \\
+     \textbf{Tools}{: Git, Docker, PostgreSQL, Linux, GitHub Actions} \\
+     \textbf{Languages spoken}{: English (native), Spanish (fluent)}
+    }}
+ \end{itemize}
+
+\end{document}

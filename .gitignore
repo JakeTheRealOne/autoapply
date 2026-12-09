@@ -1,0 +1,21 @@
+# Your personal data: database, CV, browser profile, Gmail token. Never commit it.
+data/
+.screenshot-data/
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Local tools (Tectonic installed by the start scripts)
+.tools/
+
+# Editors / OS
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

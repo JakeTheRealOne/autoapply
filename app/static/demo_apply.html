@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Software Engineering Intern · Demo Company (practice form)</title>
+<!-- A fake application form, served by AutoApply itself, to practise the Apply flow. Nothing leaves this computer. -->
+<style>
+  body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; margin: 0; background: #f4f5f7; color: #1d2330; }
+  .banner { background: #fff4d6; color: #6b4b00; text-align: center; padding: 8px 16px; font-size: 13px; font-weight: 600; }
+  header { background: #263a66; color: #fff; padding: 18px 24px; }
+  header b { font-size: 18px; } header span { opacity: .75; margin-left: 10px; }
+  main { max-width: 720px; margin: 24px auto 60px; background: #fff; border-radius: 8px; padding: 24px 28px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 28px 0 10px; padding-top: 16px; border-top: 1px solid #e4e6eb; }
+  .meta { color: #5d6575; margin: 0 0 8px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; font-weight: 600; }
+  .wide { grid-column: 1 / -1; }
+  input:not([type=radio]):not([type=checkbox]), select, textarea { font: inherit; font-weight: 400; padding: 8px 10px; border: 1px solid #c5cad3; border-radius: 6px; }
+  fieldset { border: 0; padding: 0; margin: 0; } legend { font-size: 13.5px; font-weight: 600; padding: 0; margin-bottom: 4px; }
+  .opts { display: flex; gap: 18px; font-weight: 400; }
+  .req { color: #b3261e; }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; font-size: 13.5px; }
+  button { font: inherit; font-weight: 600; background: #263a66; color: #fff; border: 0; border-radius: 6px; padding: 10px 22px; margin-top: 24px; cursor: pointer; }
+  /* Look-alikes of common widgets: a Select2-style dropdown (the real <select> is hidden) and a phone field with a flag. */
+  .field { position: relative; }
+  .ss { position: absolute; width: 1px; height: 1px; clip: rect(0 0 0 0); overflow: hidden; border: 0; padding: 0; }
+  .ss-box { font-weight: 400; padding: 8px 10px; border: 1px solid #c5cad3; border-radius: 6px; min-height: 22px; cursor: pointer; background: #fff; }
+  .ss-box.empty { color: #8a909c; }
+  .ss-drop { position: absolute; z-index: 5; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #c5cad3; border-radius: 6px; padding: 6px; font-weight: 400; }
+  .ss-drop input { width: 100%; box-sizing: border-box; }
+  .ss-drop ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 180px; overflow: auto; }
+  .ss-drop li { padding: 6px 8px; border-radius: 4px; } .ss-drop li[role=option]:hover { background: #e8edf7; cursor: pointer; }
+  .ss-drop li.ss-message { color: #5d6575; }
+  .screening { display: flex; flex-direction: column; gap: 6px; position: relative; font-size: 14px; }
+  .screening .question-text { margin-top: 10px; }
+  .screening .ss-box { display: block; }
+  .pick { position: relative; }
+  .styled input { opacity: 0; position: absolute; } /* Bootstrap-style: the label is what you see */
+  .tel { display: flex; gap: 6px; align-items: center; } .tel input { flex: 1; } .flag { font-size: 20px; }
+  .hint { font-weight: 400; font-size: 12px; color: #5d6575; }
+  .wd-btn { font: inherit; font-weight: 400; text-align: left; background: #fff; color: #1d2330; border: 1px solid #c5cad3; border-radius: 6px; padding: 8px 10px; margin: 0; cursor: pointer; }
+  .wd-list { position: absolute; z-index: 6; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #c5cad3; border-radius: 6px; margin: 4px 0 0; padding: 4px; list-style: none; font-weight: 400; }
+  .wd-list li { padding: 6px 8px; border-radius: 4px; cursor: pointer; } .wd-list li:hover { background: #e8edf7; }
+  .aria-radios { display: flex; gap: 8px; }
+  .aria-radios button { margin: 0; padding: 6px 14px; font-weight: 500; background: #fff; color: #1d2330; border: 1px solid #c5cad3; }
+  .aria-radios button[aria-checked="true"] { background: #263a66; color: #fff; border-color: #263a66; }
+</style>
+</head>
+<body>
+<div class="banner">Practice form from AutoApply. Demo Company is fake and nothing you enter is sent anywhere.</div>
+<header><b>Demo Company</b><span>Careers</span></header>
+<main>
+  <h1>Software Engineering Intern (Summer 2027)</h1>
+  <p class="meta">Brussels, Belgium · Internship · 3 months</p>
+
+  <form method="post" action="/demo/submitted">
+    <h2>Your details</h2>
+    <div class="grid">
+      <label class="field">First name <span class="req">*</span><input name="first" required></label>
+      <label class="field">Last name <span class="req">*</span><input name="last" required></label>
+      <label class="field">Email <span class="req">*</span><input name="email" type="email" required></label>
+      <div class="field"><label for="phone">Phone number</label>
+        <div class="tel"><span class="flag" id="flag" title="United States">🇺🇸</span><input id="phone" name="phone" type="tel" value="+1 "></div></div>
+      <label class="field">City<input name="city"></label>
+      <div class="field"><label for="country">Country</label>
+        <select id="country" name="country" class="ss" aria-hidden="true" tabindex="-1"><option value="">Select…</option>
+          <option>Belgium</option><option>France</option><option>Germany</option><option>Netherlands</option><option>Other</option></select></div>
+      <label class="field wide">LinkedIn profile URL<input name="linkedin" type="url"></label>
+      <label class="field wide">GitHub or portfolio URL<input name="github" type="url"></label>
+      <div class="field"><label for="gh-user">GitHub username</label><input id="gh-user" name="gh_user" placeholder="username"><small class="hint">Without https://github.com/</small></div>
+    </div>
+
+    <h2>Education</h2>
+    <div class="grid">
+      <div class="field wide"><label for="school">School name <span class="req">*</span></label>
+        <select id="school" name="school" class="ss" data-search="3" aria-hidden="true" tabindex="-1" required></select></div>
+      <label class="field">Degree level
+        <select name="degree"><option value="">Select…</option><option>Bachelor's</option><option>Master's</option><option>PhD</option></select></label>
+      <label class="field">Highest degree earned
+        <select name="degree_full"><option>Select an option</option><option>Bachelor of Science (BSc)</option><option>Master of Science (MSc)</option><option>Doctorate (PhD)</option></select></label>
+      <label class="field">Field of study<input name="field"></label>
+      <label class="field">Expected graduation date<input name="grad" placeholder="YYYY-MM"></label>
+      <label class="field">Expected graduation year<input name="grad_year" placeholder="YYYY" pattern="\d{4}"></label>
+      <label class="field">Earliest start date<input name="start"></label>
+      <div class="field"><label for="dur">Internship duration</label><input id="dur" name="duration_months" type="number" min="1" max="12" placeholder="e.g. 3"><small class="hint">Enter number of months</small></div>
+      <label class="field">Preferred start month<input name="start_month" type="month"></label>
+    </div>
+
+    <h2>Eligibility</h2>
+    <div class="grid">
+      <fieldset class="wide"><legend>Are you legally authorized to work in Belgium? <span class="req">*</span></legend>
+        <div class="opts"><label><input type="radio" name="auth" value="yes" required> Yes</label>
+          <label><input type="radio" name="auth" value="no"> No</label></div></fieldset>
+      <fieldset class="wide"><legend>Will you now or in the future require visa sponsorship?</legend>
+        <div class="opts"><label><input type="radio" name="sponsor" value="yes"> Yes</label>
+          <label><input type="radio" name="sponsor" value="no"> No</label></div></fieldset>
+      <div class="field wide"><span id="wd-auth-lbl">Work authorization status</span>
+        <button type="button" class="wd-btn" id="wd-auth" aria-labelledby="wd-auth-lbl" aria-haspopup="listbox" aria-expanded="false" aria-controls="wd-auth-list">Select One</button>
+        <ul id="wd-auth-list" class="wd-list" role="listbox" hidden>
+          <li role="option">EU/EEA Citizen</li><li role="option">Valid Work Permit</li><li role="option">Requires Sponsorship</li>
+        </ul></div>
+      <div class="field wide"><span id="reloc-lbl">Willing to relocate?</span>
+        <div class="aria-radios" role="radiogroup" aria-labelledby="reloc-lbl">
+          <button type="button" role="radio" aria-checked="false">Yes</button>
+          <button type="button" role="radio" aria-checked="false">No</button>
+        </div></div>
+    </div>
+
+    <h2>Screening questions</h2>
+    <div class="screening">
+      <div class="question-text">Do you have experience from previous technical internship(s) or demonstrated project experience?</div>
+      <div class="pick"><select class="ss" name="exp" aria-hidden="true" tabindex="-1"><option value="">Select an option</option><option>Yes</option><option>No</option></select></div>
+      <div class="question-text">Do you have experience with Cloud platforms (preferably AWS), database systems (SQL and NoSQL), AI tools
+        for development productivity, contributing to open-source projects, and/or version control systems? <span class="req">*</span></div>
+      <div class="pick"><select class="ss" name="stack" aria-hidden="true" tabindex="-1" required><option value="">Select an option</option><option>Yes</option><option>No</option></select></div>
+      <div class="question-text">Are you currently a student? <span class="req">*</span></div>
+      <div class="pick"><select class="ss" name="student" aria-hidden="true" tabindex="-1" required><option value="">Select an option</option><option>Yes</option><option>No</option></select></div>
+      <div class="question-text">Degree course</div>
+      <div class="pick"><select class="ss" name="course" aria-hidden="true" tabindex="-1"><option value="">Select an option</option>
+        <option>Computer Science</option><option>Electrical Engineering</option><option>Mathematics</option><option>Other</option></select></div>
+      <div class="question-text">If you selected 'Other' in the degree courses, please provide more details here (if this is not
+        applicable type NA) <span class="req">*</span></div>
+      <input name="course_other" required>
+    </div>
+
+    <h2>A few questions</h2>
+    <div class="grid">
+      <label class="field wide">Why do you want to intern at Demo Company? <span class="req">*</span>
+        <textarea name="why" rows="4" required></textarea></label>
+      <fieldset class="wide"><legend>Have you shipped a project used by real users?</legend>
+        <div class="opts styled"><label><input type="radio" name="shipped" value="yes"> Yes</label>
+          <label><input type="radio" name="shipped" value="no"> No</label></div></fieldset>
+      <label class="field">How did you hear about us?
+        <select name="heard"><option value="">Select…</option><option>Company website</option><option>LinkedIn</option>
+          <option>University career fair</option><option>Friend or colleague</option><option>Other</option></select></label>
+    </div>
+
+    <h2>Documents and account</h2>
+    <div class="grid">
+      <label class="field wide">CV / Resume (PDF) <span class="req">*</span><input name="cv" type="file" accept=".pdf" required></label>
+      <label class="field">Create a password for your candidate account<input name="password" type="password" autocomplete="new-password"></label>
+      <label class="check wide"><input type="checkbox" name="consent" required>
+        <span>I agree that Demo Company stores my application data for this recruitment. <span class="req">*</span></span></label>
+    </div>
+
+    <button type="submit">Submit application</button>
+  </form>
+</main>
+<script>
+// Phone: the flag follows the country code you type, like intl-tel-input.
+const FLAGS = { "+32": ["🇧🇪", "Belgium"], "+33": ["🇫🇷", "France"], "+49": ["🇩🇪", "Germany"], "+31": ["🇳🇱", "Netherlands"], "+1": ["🇺🇸", "United States"] };
+document.getElementById("phone").addEventListener("input", e => {
+  const code = Object.keys(FLAGS).find(c => e.target.value.replace(/\s/g, "").startsWith(c));
+  const flag = document.getElementById("flag");
+  [flag.textContent, flag.title] = code ? FLAGS[code] : ["🌐", "Unknown"];
+});
+
+// Dropdowns that hide the real <select>, like Select2. data-search="3": options load only after 3 typed characters.
+const SCHOOLS = ["KU Leuven", "Ghent University", "Université libre de Bruxelles", "Vrije Universiteit Brussel",
+  "UCLouvain", "University of Antwerp", "Université de Liège", "Hasselt University", "Delft University of Technology"];
+for (const sel of document.querySelectorAll("select.ss")) {
+  const min = Number(sel.dataset.search || 0);
+  const box = document.createElement("span");
+  Object.assign(box, { tabIndex: 0, className: "ss-box" });
+  box.setAttribute("role", "combobox"); box.setAttribute("aria-expanded", "false");
+  sel.after(box);
+  const show = () => { const o = sel.selectedOptions[0]; box.textContent = o && o.value !== "" ? o.text : sel.options[0]?.text || "Select…"; box.classList.toggle("empty", !(o && o.value !== "")); };
+  sel.addEventListener("change", show); show();
+  let drop = null, timer = 0;
+  const close = () => { drop?.remove(); drop = null; box.setAttribute("aria-expanded", "false"); };
+  const list = (items, message) => {
+    const ul = drop.querySelector("ul");
+    ul.innerHTML = message ? `<li class="ss-message">${message}</li>` : "";
+    for (const t of items) {
+      const li = document.createElement("li"); li.setAttribute("role", "option"); li.textContent = t;
+      li.onclick = () => {
+        if (![...sel.options].some(o => o.text === t)) sel.add(new Option(t, t));
+        sel.value = [...sel.options].find(o => o.text === t).value; sel.dispatchEvent(new Event("change", { bubbles: true })); close();
+      };
+      ul.append(li);
+    }
+  };
+  const search = q => {
+    clearTimeout(timer);
+    if (!min) return list([...sel.options].filter(o => o.value !== "" && o.text.toLowerCase().includes(q.toLowerCase())).map(o => o.text));
+    if (q.length < min) return list([], `Please enter ${min} or more characters`);
+    list([], "Searching…");
+    timer = setTimeout(() => { const hits = SCHOOLS.filter(s => s.toLowerCase().includes(q.toLowerCase())); list(hits, hits.length ? "" : "No results found"); }, 400);
+  };
+  box.addEventListener("click", () => {
+    if (drop) return close();
+    drop = document.createElement("div"); drop.className = "ss-drop";
+    drop.innerHTML = `<input type="search" aria-label="Search" autocomplete="off"><ul role="listbox"></ul>`;
+    box.after(drop); box.setAttribute("aria-expanded", "true");
+    const input = drop.querySelector("input");
+    input.addEventListener("input", () => search(input.value));
+    input.addEventListener("keydown", e => { if (e.key === "Escape") { close(); box.focus(); } });
+    search(""); input.focus();
+  });
+  document.addEventListener("click", e => { if (drop && !box.parentElement.contains(e.target)) close(); });
+}
+
+// Workday-style button dropdown (no <select> tag) and ARIA radio group.
+const wdBtn = document.getElementById("wd-auth"), wdList = document.getElementById("wd-auth-list");
+wdBtn.addEventListener("click", () => {
+  const open = wdList.hidden; wdList.hidden = !open; wdBtn.setAttribute("aria-expanded", String(open));
+});
+wdList.addEventListener("click", e => {
+  const opt = e.target.closest("[role=option]"); if (!opt) return;
+  wdBtn.textContent = opt.textContent; wdList.hidden = true; wdBtn.setAttribute("aria-expanded", "false");
+});
+for (const btn of document.querySelectorAll("[role=radiogroup] [role=radio]")) {
+  btn.addEventListener("click", () => {
+    for (const s of btn.parentElement.querySelectorAll("[role=radio]")) s.setAttribute("aria-checked", String(s === btn));
+  });
+}
+</script>
+</body>
+</html>

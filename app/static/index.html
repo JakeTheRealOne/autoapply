@@ -1,0 +1,1405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoApply</title>
+<script>
+  // Set the theme before the page paints, so it never flashes light first. Your choice wins over the system's.
+  document.documentElement.dataset.theme = localStorage.getItem("theme")
+    || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+</script>
+<style>
+  /* Tokens: see docs/STYLEGUIDE.md */
+  :root {
+    color-scheme: light;
+    --bg:#f6f5f1; --surface:#fff; --surface-2:#f0eee8; --line:#e7e4dc; --line-strong:#d5d1c6;
+    --fg:#1c1b19; --muted:#6e6a61; --faint:#a8a398;
+    --accent:#0d6e5a; --accent-soft:#e2f1ec; --on-accent:#fff;
+    --todo:#8f5f00; --todo-soft:#fbefd5; --applied:#2b55c4; --applied-soft:#e7edfb; --interview:#6b3fb8; --interview-soft:#efe8fb; --bad:#b3261e; --bad-soft:#fbe8e6;
+    --via:#9a5b13;
+    --r:7px; --r-sm:5px; --shadow:0 10px 30px rgba(28,27,25,.14);
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    --ease: cubic-bezier(.2, .7, .2, 1); --t-fast: 120ms; --t: 200ms;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg:#131312; --surface:#1b1b19; --surface-2:#252522; --line:#2c2b28; --line-strong:#3b3a36;
+    --fg:#ecebe6; --muted:#9d998f; --faint:#6a665e;
+    --accent:#3fc29d; --accent-soft:#16332b; --on-accent:#0b1f19;
+    --todo:#e3b44f; --todo-soft:#3a2e13; --applied:#87a6f2; --applied-soft:#1d2741; --interview:#b99bf0; --interview-soft:#2c2140; --bad:#f08a80; --bad-soft:#3d1d1a;
+    --via:#e0a35c; --shadow:0 10px 30px rgba(0,0,0,.5);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { font: 13.5px/1.45 system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", sans-serif; color: var(--fg);
+         background: var(--bg); margin: 0; display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+  a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+  [hidden] { display: none !important; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  h2 { font-size: 13.5px; font-weight: 650; margin: 0; }
+  h3 { font-size: 11px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  /* Header */
+  header { flex: none; display: flex; align-items: center; gap: 20px; height: 48px; padding: 0 16px;
+           background: var(--surface); border-bottom: 1px solid var(--line); }
+  header .brand { font-weight: 700; font-size: 16px; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+  header .brand::before { content: ""; width: 18px; height: 18px; border-radius: 5px; background: var(--accent);
+                          box-shadow: inset -6px -6px 0 rgba(255,255,255,.22); }
+  nav { display: flex; gap: 2px; align-self: stretch; }
+  nav button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 10px; font: inherit; font-weight: 550;
+               color: var(--muted); cursor: pointer; }
+  nav button:hover { color: var(--fg); }
+  nav button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+  .count { font-size: 11px; color: var(--muted); font-weight: 500; margin-left: 5px; }
+  nav button[aria-selected="true"] .count { color: var(--accent); }
+  header nav { margin-right: auto; }
+  header .keys { font-size: 11.5px; color: var(--muted); }
+  .theme-toggle { width: 30px; height: 30px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface);
+                  color: var(--fg); cursor: pointer; font-size: 15px; line-height: 1; }
+  .theme-toggle:hover { background: var(--surface-2); }
+  kbd { font: 10.5px var(--mono); color: var(--fg); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px;
+        padding: 0 4px; background: var(--surface); }
+
+  /* Controls */
+  input, select, textarea { font: inherit; height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm);
+                            background: var(--surface); color: var(--fg); min-width: 0; }
+  textarea { height: auto; padding: 6px 8px; resize: vertical; width: 100%; }
+  input[type=file] { height: auto; padding: 3px; border-style: dashed; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  ::placeholder { color: var(--faint); }
+  .btn { font: inherit; font-weight: 550; height: 30px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--accent);
+         background: var(--accent); color: var(--on-accent); cursor: pointer; white-space: nowrap; text-decoration: none !important;
+         display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn.ghost { background: var(--surface); color: var(--fg); border-color: var(--line-strong); }
+  .btn.ghost:hover { background: var(--surface-2); filter: none; }
+  .btn.small { height: 24px; padding: 0 8px; font-size: 12px; }
+  .btn.danger { color: var(--bad); }
+  .btn:disabled { opacity: .55; cursor: wait; }
+  .status-line { font-size: 12px; color: var(--muted); }
+  .status-line.error { color: var(--bad); }
+  .sub { color: var(--muted); font-size: 12px; }
+
+  /* Workspace: company rail | list | detail */
+  .work { flex: 1; min-height: 0; display: grid; grid-template-columns: 236px minmax(0, 1fr) 420px; }
+  .rail, .list-pane, .detail { min-height: 0; overflow: auto; }
+  .rail { background: var(--surface); border-right: 1px solid var(--line); padding: 14px 12px; display: flex; flex-direction: column; gap: 18px; }
+  .detail { background: var(--surface); border-left: 1px solid var(--line); }
+
+  .search-box { display: flex; flex-direction: column; gap: 8px; }
+  .search-box label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  .search-box > .btn, .btn.wide { width: 100%; }
+  #play { margin-bottom: 4px; }
+  .rail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 6px; }
+  .rail-head .btn { margin-left: auto; }
+  .co { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--r-sm);
+        background: none; font: inherit; color: var(--fg); cursor: pointer; text-align: left; }
+  .co:hover { background: var(--surface-2); }
+  .co.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .co .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .co .n { font-size: 11.5px; color: var(--muted); }
+  .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); opacity: .6; }
+  .dot.ok { background: var(--accent); opacity: 1; } .dot.failed { background: var(--bad); opacity: 1; }
+  .dot.never { background: none; border: 1.5px solid var(--faint); }
+  .sugg { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 1px dashed var(--line-strong);
+          border-radius: var(--r-sm); margin-bottom: 4px; }
+  .sugg .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help; color: var(--muted); }
+  details summary { cursor: pointer; color: var(--accent); font-size: 12.5px; font-weight: 550; padding: 6px 8px; list-style: none; }
+  #add-form { display: flex; flex-direction: column; gap: 6px; padding: 4px 8px; }
+
+  .list-head { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+               padding: 10px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .list-head input[type=search] { flex: 1; min-width: 140px; max-width: 320px; }
+  .list-head .status-line { margin-left: auto; }
+  .seg { display: flex; gap: 2px; padding: 2px; background: var(--surface-2); border-radius: var(--r-sm); }
+  .seg button { font: inherit; font-size: 12.5px; font-weight: 550; height: 26px; border: 0; border-radius: 4px; background: none;
+                padding: 0 10px; cursor: pointer; color: var(--muted); }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+  .rows { background: var(--surface); }
+  .row { display: flex; gap: 12px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .row:hover { background: var(--surface-2); }
+  .row.sel { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+  .row .acts { flex: none; display: flex; gap: 4px; }
+  .act { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line-strong);
+         border-radius: var(--r-sm); background: var(--surface); cursor: pointer; color: var(--muted); font-size: 13px; line-height: 1; }
+  .act.todo { font-size: 18px; font-weight: 300; }  /* "+" is drawn smaller than "✕" in the same font: match their size */
+  .act.todo:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .act.dismissed:hover { color: var(--bad); border-color: var(--bad); background: var(--bad-soft); }
+  .pick { flex: 1; min-width: 0; border: 0; background: none; padding: 0; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+  .pick .t { font-weight: 550; }
+  .pick .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 16px; }
+  .badge { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-left: 6px;
+           background: var(--accent); color: var(--on-accent); vertical-align: 1px; letter-spacing: .05em; }
+  .via { color: var(--via); }
+
+  .pill { display: inline-block; font-size: 11.5px; font-weight: 550; padding: 1px 9px; border-radius: 999px; background: var(--surface-2);
+          color: var(--muted); white-space: nowrap; }
+  .pill.direct { background: var(--accent-soft); color: var(--accent); }
+  .pill.applied { background: var(--applied-soft); color: var(--applied); }
+  .pill.todo { background: var(--todo-soft); color: var(--todo); }
+  .pill.rejected, .pill.failed { background: var(--bad-soft); color: var(--bad); }
+  .pill.interview { background: var(--interview-soft); color: var(--interview); }
+  .pill.offer { background: var(--accent); color: var(--on-accent); }
+  .row .pill { width: 76px; text-align: center; }
+  .fit { flex: none; display: inline-block; min-width: 30px; text-align: center; font-size: 12px; font-weight: 650; padding: 2px 6px;
+         border-radius: var(--r-sm); font-variant-numeric: tabular-nums; }
+  .fit.hi { background: var(--accent-soft); color: var(--accent); }
+  .fit.mid { background: var(--todo-soft); color: var(--todo); }
+  .fit.lo { background: var(--surface-2); color: var(--muted); }
+  .fit-line { display: flex; gap: 8px; align-items: baseline; margin: 10px 0 0; font-size: 13px; }
+  .fit-line b { font-weight: 600; }
+  .fit small { font-size: 10px; font-weight: 500; opacity: .75; }
+  .legend { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0 8px 6px; font-size: 11px; color: var(--muted); }
+  .legend > span { display: inline-flex; align-items: center; gap: 4px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 10px; border: 1px solid var(--accent);
+          border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .chip:hover { filter: brightness(.97); }
+  .chip .x { font-size: 11px; opacity: .8; }
+  select.status { border-radius: 999px; height: 26px; font-size: 12px; font-weight: 600; border-color: transparent; }
+  select.status.todo { background: var(--todo-soft); color: var(--todo); }
+  select.status.applied { background: var(--applied-soft); color: var(--applied); }
+  select.status.rejected { background: var(--bad-soft); color: var(--bad); }
+  select.status.interview { background: var(--interview-soft); color: var(--interview); }
+  select.status.offer { background: var(--accent); color: var(--on-accent); }
+  .mail-box { display: flex; gap: 6px; align-items: center; }
+  .changes { font-size: 12.5px; }
+  .changes summary { cursor: pointer; font-weight: 550; padding: 2px 0; }
+  .changes .warn { color: var(--todo); }
+  .changes ul { margin: 6px 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; list-style: disc; }
+  .changes .dropped { color: var(--muted); text-decoration: line-through; }
+  .changes p { margin: 4px 0; }
+  .changes h3 { margin-top: 6px; }
+  mark { background: var(--todo-soft); color: var(--todo); font-weight: 600; border-radius: 3px; padding: 0 2px; }
+  .mails li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: baseline; font-size: 12.5px; padding: 2px 0; }
+
+  .d-in { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .d-head { display: flex; gap: 8px; align-items: flex-start; }
+  .d-head h2 { font-size: 15px; line-height: 1.35; flex: 1; }
+  .close { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 14px; border-radius: var(--r-sm); width: 26px; height: 26px; }
+  .close:hover { background: var(--surface-2); }
+  .d-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .d-section { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .d-section .line { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .d-section > .status-line:empty { display: none; }
+  .tailor-again { display: flex; gap: 6px; align-items: center; }
+  .tailor-again input { flex: 1; height: 24px; font-size: 12px; }
+  .tailor-again input:disabled { opacity: .6; }
+  .d-text { white-space: pre-wrap; font-size: 12.5px; line-height: 1.55; color: var(--fg); opacity: .88; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 12.5px; margin: 0; }
+  .facts dt { color: var(--muted); } .facts dd { margin: 0; overflow-wrap: anywhere; }
+  .hint-box { padding: 32px 22px; color: var(--muted); font-size: 12.5px; line-height: 2.1; }
+
+  /* Profile */
+  .profile { flex: 1; min-height: 0; overflow: auto; }
+  .profile-in { display: grid; grid-template-columns: 170px minmax(0, 860px); gap: 20px; padding: 16px 16px 48px; justify-content: center; }
+  .pnav { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; gap: 1px; font-size: 12.5px; }
+  .pnav a { color: var(--muted); padding: 4px 8px; border-radius: var(--r-sm); }
+  .pnav a:hover { background: var(--surface-2); text-decoration: none; color: var(--fg); }
+  .pnav .status-line { padding: 12px 8px 0; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 12px; scroll-margin-top: 16px; }
+  .panel-head { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--line); height: 42px; }
+  .panel-head .actions { margin-left: auto; }
+  .panel-body { padding: 12px 14px; }
+  .fields { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px 12px; }
+  .fields label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); grid-column: span 3; }
+  .fields label.s2 { grid-column: span 2; } .fields label.s1 { grid-column: span 1; } .fields label.s6 { grid-column: span 6; }
+  .fields label input, .fields label select { width: 100%; }
+  .entry { position: relative; border: 1px solid var(--line); border-radius: var(--r); padding: 12px 44px 12px 12px; margin-bottom: 8px; background: var(--bg); }
+  .entry .remove { position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; padding: 0; color: var(--muted); }
+  .questions { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--bg); border-radius: var(--r); }
+  .q { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--fg); }
+  .q .req { color: var(--bad); font-size: 11px; font-weight: 550; }
+  .questions .btn { align-self: flex-start; }
+  .answers li { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: center; padding: 6px 0;
+                border-bottom: 1px solid var(--line); font-size: 12.5px; }
+  .answers li:last-child { border-bottom: 0; }
+  .answers .aq { color: var(--muted); }
+  .cv-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 14px;
+           border-radius: var(--r); font-size: 12.5px; display: flex; z-index: 10; align-items: center; gap: 14px; box-shadow: var(--shadow);
+           opacity: 0; translate: 0 10px; pointer-events: none; transition: opacity var(--t), translate var(--t) var(--ease); }
+  #toast.show { opacity: 1; translate: 0 0; pointer-events: auto; }
+  #toast button { background: none; border: 0; color: var(--accent-soft); font: inherit; font-weight: 700; cursor: pointer; padding: 0; text-decoration: underline; }
+
+  /* Apply view */
+  /* Applying: the live page takes the list's place; the rail and the posting's details stay. */
+  .browse { grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; display: flex; animation: fade-in var(--t) var(--ease); }
+  .work.applying .list-pane { display: none; }
+  .b-main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  /* The page sits in a framed box, not edge to edge; the apply options hang off its bottom edge. */
+  .b-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; padding: 14px 16px 12px; }
+  .b-frame { flex: 1; min-height: 0; width: min(100%, 1080px); display: flex; border: 1px solid var(--line-strong);
+             border-radius: var(--r); overflow: hidden; box-shadow: var(--shadow); }
+  .b-dock { position: relative; z-index: 3; width: min(100%, 780px); margin-top: -1px; background: var(--surface);
+            border: 1px solid var(--line-strong); border-top-color: var(--surface); border-radius: 0 0 var(--r) var(--r);
+            box-shadow: var(--shadow); }
+  .b-dock-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; }
+  .b-dock-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .b-dock-title .sub { margin-left: 6px; }
+  /* Details open upward, over the bottom of the page, so opening them never resizes the page. */
+  .b-dock-more { position: absolute; left: -1px; right: -1px; bottom: calc(100% - 6px); max-height: min(60vh, 520px); overflow: auto;
+                 display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 18px; background: var(--surface);
+                 border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--r) var(--r) 0 0;
+                 box-shadow: 0 -8px 24px rgba(0,0,0,.18); animation: rise var(--t) var(--ease); }
+  .b-dock-more .fit-line { margin: 0; }
+  .answered ul { list-style: none; margin: 6px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .answered li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; font-size: 12.5px; }
+  .answered li b { color: var(--accent); white-space: nowrap; }
+  .answered li .sub { grid-column: 1 / -1; font-style: italic; }
+  .b-bar { flex: none; display: flex; gap: 6px; align-items: center; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .b-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted);
+           padding: 4px 10px; background: var(--surface-2); border-radius: var(--r-sm); }
+  .b-screen { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: #fff; outline: none; }
+  .b-screen:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+  .b-screen img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: top left; user-select: none; }
+  .b-wait { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg); color: var(--muted); }
+  .b-menu { position: absolute; z-index: 2; min-width: 200px; max-width: 420px; max-height: 320px; overflow: auto; padding: 4px;
+            background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: var(--shadow); }
+  .b-menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 10px; font: inherit;
+                   color: var(--fg); border-radius: 4px; cursor: pointer; min-height: 30px; }
+  .b-menu button:hover, .b-menu button:focus-visible { background: var(--surface-2); outline: none; }
+  .b-menu button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .b-file { position: absolute; z-index: 2; left: 50%; top: 24px; translate: -50% 0; width: min(380px, 90%); display: flex;
+            flex-direction: column; gap: 8px; padding: 14px; background: var(--surface); border: 1px solid var(--line-strong);
+            border-radius: var(--r); box-shadow: var(--shadow); animation: rise var(--t) var(--ease); }
+  .b-file-cv { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .b-file-cv:empty { display: none; }
+
+
+  /* Motion: short and functional, all of it off under "reduce motion" (end of this sheet) */
+  .btn, .act, .co, .row, .seg button, nav button, .close, .theme-toggle, .pnav a, .chip, input, select, textarea {
+    transition: background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast), box-shadow var(--t-fast),
+                filter var(--t-fast), opacity var(--t-fast), transform var(--t-fast);
+  }
+  .btn:active:not(:disabled), .act:active, .chip:active, .theme-toggle:active { transform: scale(.95); }
+  .work, .profile { animation: fade-in var(--t) var(--ease); }          /* replays on every tab switch */
+  .d-in.enter { animation: rise var(--t) var(--ease); }                  /* a new posting or company opened */
+  .row.leaving { opacity: 0; transform: translateX(24px); transition: opacity var(--t), transform var(--t) var(--ease); }
+  .btn[aria-busy="true"]::before { content: ""; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent;
+                                   border-radius: 50%; animation: spin .7s linear infinite; }
+  html.theming, html.theming * { transition: background-color .3s, color .3s, border-color .3s !important; }
+  @keyframes fade-in { from { opacity: 0; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes slide-in { from { transform: translateX(24px); opacity: 0; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Narrow: detail becomes a drawer over the list, shown only when something is open */
+  @media (max-width: 1150px) {
+    .work { grid-template-columns: 220px minmax(0, 1fr); }
+    .detail { position: fixed; top: 48px; right: 0; bottom: 0; width: min(440px, 92vw); z-index: 4; box-shadow: var(--shadow); }
+    .detail:not(.open) { display: none; }
+    .detail.open { animation: slide-in var(--t) var(--ease); }
+    header .keys { display: none; }
+    /* Applying: the description is a column beside the page, never a drawer over it. */
+    .work.applying { grid-template-columns: 200px minmax(0, 1fr) min(360px, 34vw); }
+    .work.applying .detail { position: static; width: auto; box-shadow: none; animation: none; }
+  }
+  @media (max-width: 900px) {  /* too narrow for three columns: the company rail steps aside while applying */
+    .work.applying { grid-template-columns: minmax(0, 1fr) min(340px, 40vw); }
+    .work.applying .rail { display: none; }
+    .work.applying .browse { grid-column: 1; }
+  }
+  @media (max-width: 680px) {
+    .work { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .rail { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    .profile-in { grid-template-columns: 1fr; } .pnav { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    .btn[aria-busy="true"]::before { animation: none; border-right-color: currentColor; opacity: .5; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">AutoApply</span>
+  <nav role="tablist" aria-label="Sections">
+    <button role="tab" data-tab="postings" aria-selected="true" title="Postings found by search that you haven't sorted yet: keep (+) or dismiss (✕)">To review<span class="count" id="n-postings"></span></button>
+    <button role="tab" data-tab="applications" aria-selected="false" title="Postings you kept: to do, applied, interview, offer, rejected">Applications<span class="count" id="n-applications"></span></button>
+    <button role="tab" data-tab="profile" aria-selected="false">Profile</button>
+  </nav>
+  <span class="keys"><kbd>j</kbd><kbd>k</kbd> move · <kbd>t</kbd> to do · <kbd>x</kbd> dismiss · <kbd>u</kbd> undo · <kbd>o</kbd> open · <kbd>/</kbd> filter</span>
+  <button class="theme-toggle" id="theme-toggle" type="button"></button>
+</header>
+
+<div class="work" id="work">
+  <aside class="rail" aria-label="Search and companies">
+    <section class="search-box" role="search">
+      <h3>What you're looking for</h3>
+      <label>Interests <input id="interests" placeholder="Software engineer, AI"></label>
+      <label>Location <input id="location" placeholder="Belgium"></label>
+      <button class="btn ghost" id="suggest" title="Gemini suggests 5 top companies for your interests and location; you pick which to add">✨ Suggest companies</button>
+      <span class="status-line" id="suggest-status" aria-live="polite"></span>
+      <div id="suggest-box" hidden>
+        <div class="rail-head"><span class="sub">Suggested</span>
+          <button class="btn ghost small" id="suggest-close">Close</button></div>
+        <ul id="suggest-list"></ul>
+      </div>
+    </section>
+
+    <section>
+      <div class="rail-head">
+        <h3>Companies</h3><span class="count" id="n-companies"></span>
+      </div>
+      <button class="btn wide" id="play" title="Search every company below for internships matching your interests and location (1–2 minutes)">▶ Search all companies</button>
+      <span class="status-line" id="play-status" aria-live="polite"></span>
+      <p class="legend" aria-label="Dot colours: result of each company's last search">
+        <span><span class="dot ok"></span>found</span><span><span class="dot"></span>none found</span>
+        <span><span class="dot failed"></span>failed</span><span><span class="dot never"></span>not searched</span></p>
+      <ul id="company-list"></ul>
+      <details>
+        <summary>+ Add company</summary>
+        <form id="add-form">
+          <input name="name" placeholder="Company" aria-label="Company name" required>
+          <input name="careers_url" type="url" placeholder="Careers page URL (optional)" aria-label="Careers page URL">
+          <button class="btn ghost small" type="submit">Add</button>
+        </form>
+      </details>
+    </section>
+  </aside>
+
+  <main class="list-pane">
+    <div class="list-head" role="group" aria-label="Filter">
+      <input type="search" id="f-text" placeholder="Filter by title, company or location" aria-label="Filter">
+      <select id="f-sort" aria-label="Sort by">
+        <option value="new">Newest first</option><option value="fit">Best fit with my CV</option><option value="company">Company</option><option value="title">Title</option>
+      </select>
+      <button class="chip" id="f-company" hidden></button>
+      <div class="seg" id="f-status" hidden></div>
+      <button class="btn ghost small" id="score-btn" hidden></button>
+      <button class="btn ghost small" id="demo-btn" hidden
+        title="Adds a fake posting whose form is served by this app, so you can try Apply here, Fill and Submit safely">🧪 Practice applying</button>
+      <span class="mail-box" id="mail-box" hidden></span>
+      <span class="status-line" id="f-summary"></span>
+    </div>
+    <ul class="rows" id="rows"></ul>
+  </main>
+
+  <div class="browse" id="browse" hidden>
+    <section class="b-main" aria-label="Application page">
+      <div class="b-bar">
+        <button class="btn ghost small" id="b-close" title="Back to your postings (the page stays open)">← Back</button>
+        <button class="act" data-nav="back" title="Previous page" aria-label="Previous page">‹</button>
+        <button class="act" data-nav="forward" title="Next page" aria-label="Next page">›</button>
+        <button class="act" data-nav="reload" title="Reload the page" aria-label="Reload the page">↻</button>
+        <span class="b-url" id="b-url"></span>
+        <button class="btn ghost small" id="b-window"
+          title="Shows the actual Chrome window, for anything this view can't do (a native date picker, a sign-in popup…)">Show real window</button>
+      </div>
+      <div class="b-stage">
+      <div class="b-frame">
+      <div class="b-screen" id="b-screen" tabindex="0"
+           aria-label="Live view of the application page. Click to use it; while it has focus, your keys go to the page.">
+        <img id="b-img" alt="" draggable="false">
+        <div class="b-wait" id="b-wait">Opening the page…</div>
+        <div class="b-menu" id="b-menu" role="listbox" aria-label="Options" hidden></div>
+        <div class="b-file" id="b-file" role="dialog" aria-label="The page asks for a file" hidden>
+          <b>The page asks for a file</b>
+          <div class="b-file-cv" id="b-file-cv"></div>
+          <span class="sub" id="b-file-or">Pick it here: it goes straight into the page's upload field.</span>
+          <input type="file" id="b-file-input">
+          <div><button class="btn ghost small" id="b-file-cancel">Cancel</button></div>
+        </div>
+      </div>
+      </div>
+      <div class="b-dock" id="b-dock" role="region" aria-label="Fill this application"></div>
+      </div>
+    </section>
+  </div>
+  <aside class="detail" id="detail" aria-label="Details"></aside>
+</div>
+
+<!-- Profile -->
+<!-- Apply view: the posting's page, live from Chrome, next to what the app can do for it -->
+
+<div class="profile" id="profile" hidden>
+  <div class="profile-in">
+    <nav class="pnav" aria-label="Profile sections">
+      <a href="#p-cv">CV &amp; links</a><a href="#p-personal">Personal details</a><a href="#p-address">Address</a>
+      <a href="#p-eligibility">Work eligibility</a><a href="#p-availability">Availability</a><a href="#p-education">Education</a>
+      <a href="#p-experience">Work experience</a><a href="#p-skills">Skills &amp; languages</a><a href="#p-answers">Saved answers</a>
+      <span class="status-line" id="save-status" aria-live="polite">Changes save automatically</span>
+    </nav>
+    <form id="profile-form">
+      <section class="panel" id="p-cv">
+        <div class="panel-head"><h2>CV &amp; links</h2></div>
+        <div class="panel-body fields">
+          <div class="s6 cv-row" style="grid-column: span 6">
+            <h3>CV (LaTeX)</h3>
+            <input type="file" id="cv-file" accept=".tex,.zip" aria-label="CV: a .tex file, or a .zip with the .tex and its icons">
+            <span class="sub">A .tex file, or a .zip with your .tex and the icons or images it uses.</span>
+            <span class="status-line" id="cv-status"></span>
+          </div>
+          <label class="s6">LinkedIn <input name="linkedin" type="url" placeholder="https://linkedin.com/in/…"></label>
+          <label>GitHub <input name="github" type="url" placeholder="https://github.com/…"></label>
+          <label>Website / portfolio <input name="website" type="url"></label>
+        </div>
+      </section>
+
+      <section class="panel" id="p-personal">
+        <div class="panel-head"><h2>Personal details</h2></div>
+        <div class="panel-body fields">
+          <label>First name <input name="first_name" autocomplete="given-name"></label>
+          <label>Last name <input name="last_name" autocomplete="family-name"></label>
+          <label>Preferred name <input name="preferred_name" placeholder="Optional"></label>
+          <label>Email <input name="email" type="email" autocomplete="email"></label>
+          <label class="s1">Code <input name="phone_code" placeholder="+32" autocomplete="tel-country-code"></label>
+          <label class="s2">Phone <input name="phone" autocomplete="tel-national"></label>
+          <label>How did you hear about us? <input name="how_heard" placeholder="Company website"></label>
+        </div>
+      </section>
+
+      <section class="panel" id="p-address">
+        <div class="panel-head"><h2>Address</h2></div>
+        <div class="panel-body fields">
+          <label class="s6">Street and number <input name="address_line" autocomplete="street-address"></label>
+          <label class="s2">Postal code <input name="postal_code" autocomplete="postal-code"></label>
+          <label class="s2">City <input name="city" autocomplete="address-level2"></label>
+          <label class="s2">State / province <input name="region" autocomplete="address-level1"></label>
+          <label>Country <input name="country" autocomplete="country-name"></label>
+        </div>
+      </section>
+
+      <section class="panel" id="p-eligibility">
+        <div class="panel-head"><h2>Work eligibility</h2></div>
+        <div class="panel-body fields">
+          <label class="s6">Citizenship(s) <input name="citizenship" placeholder="Belgian"></label>
+          <label>Authorized to work where you apply? <select name="work_authorized"><option></option><option>Yes</option><option>No</option><option>Depends on country</option></select></label>
+          <label>Need visa sponsorship? <select name="needs_sponsorship"><option></option><option>No</option><option>Yes</option><option>Depends on country</option></select></label>
+          <label class="s6">Notes for other countries <input name="authorization_notes" placeholder="e.g. EU: yes. US: needs sponsorship"></label>
+        </div>
+      </section>
+
+      <section class="panel" id="p-availability">
+        <div class="panel-head"><h2>Availability</h2></div>
+        <div class="panel-body fields">
+          <label class="s2">Earliest start <input name="earliest_start" type="date"></label>
+          <label class="s2">Latest end <input name="latest_end" type="date"></label>
+          <label class="s2">Duration <input name="duration" placeholder="3 months"></label>
+          <label>Willing to relocate? <select name="relocate"><option></option><option>Yes</option><option>No</option></select></label>
+          <label>Preferred locations <input name="preferred_locations" placeholder="Brussels, Amsterdam"></label>
+        </div>
+      </section>
+
+      <section class="panel" id="p-education">
+        <div class="panel-head">
+          <h2>Education</h2>
+          <div class="actions"><button type="button" class="btn ghost small" data-add-entry="education">+ Add education</button></div>
+        </div>
+        <div class="panel-body" id="education-list"></div>
+      </section>
+
+      <section class="panel" id="p-experience">
+        <div class="panel-head">
+          <h2>Work experience</h2>
+          <div class="actions"><button type="button" class="btn ghost small" data-add-entry="experience">+ Add experience</button></div>
+        </div>
+        <div class="panel-body" id="experience-list"></div>
+      </section>
+
+      <section class="panel" id="p-skills">
+        <div class="panel-head"><h2>Skills &amp; languages</h2></div>
+        <div class="panel-body fields">
+          <label class="s6">Skills <textarea name="skills" rows="3" placeholder="Python, Java, React, SQL, Docker"></textarea></label>
+          <label class="s6">Languages <textarea name="languages" rows="2" placeholder="Dutch (native), English (fluent), French (intermediate)"></textarea></label>
+          <label class="s6">Certifications <textarea name="certifications" rows="2" placeholder="Optional"></textarea></label>
+        </div>
+      </section>
+      <section class="panel" id="p-answers">
+        <div class="panel-head"><h2>Saved answers</h2><span class="sub">Reused when a form asks the same question</span></div>
+        <div class="panel-body"><ul class="answers" id="answers-list"></ul></div>
+      </section>
+    </form>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<template id="education-tpl">
+  <div class="entry fields">
+    <label>School / university <input data-k="school"></label>
+    <label class="s2">Degree <input data-k="degree" list="degrees" placeholder="Master's"></label>
+    <label class="s1">GPA / grade <input data-k="gpa"></label>
+    <label>Field of study <input data-k="field" placeholder="Computer Science"></label>
+    <label class="s1">Start <input data-k="start" placeholder="09/2023"></label>
+    <label class="s2">End (or expected) <input data-k="end" placeholder="06/2027"></label>
+    <button type="button" class="btn ghost remove" aria-label="Remove education">✕</button>
+  </div>
+</template>
+<template id="experience-tpl">
+  <div class="entry fields">
+    <label>Company <input data-k="company"></label>
+    <label>Job title <input data-k="title"></label>
+    <label class="s2">Location <input data-k="location"></label>
+    <label class="s2">Start <input data-k="start" placeholder="07/2025"></label>
+    <label class="s2">End <input data-k="end" placeholder="09/2025 or Present"></label>
+    <label class="s6">What you did <textarea data-k="description" rows="2"></textarea></label>
+    <button type="button" class="btn ghost remove" aria-label="Remove experience">✕</button>
+  </div>
+</template>
+<datalist id="degrees"><option>Bachelor's</option><option>Master's</option><option>PhD</option><option>Exchange</option><option>High school</option></datalist>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "";
+
+function toast(msg, action) {  // action: optional {label, run}, e.g. Undo
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  if (action) {
+    const b = document.createElement("button"); b.textContent = action.label;
+    b.onclick = () => { t.classList.remove("show"); action.run(); }; t.append(b);
+  }
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("show"), action ? 7000 : 3000);
+}
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const pause = ms => new Promise(r => setTimeout(r, calm.matches ? 0 : ms));
+// Show a spinner on a button while its work runs; the button is also disabled so it can't be pressed twice.
+// While busy, the spinner and `label` replace the button's icon and text, so it says what is happening.
+function busy(btn, on, label) {
+  if (!btn) return;
+  btn.disabled = on;
+  if (on) {
+    btn.setAttribute("aria-busy", "true");
+    if (label) { btn.dataset.idle ??= btn.innerHTML; btn.textContent = label; }
+  } else {
+    btn.removeAttribute("aria-busy");
+    if (btn.dataset.idle) { btn.innerHTML = btn.dataset.idle; delete btn.dataset.idle; }
+  }
+}
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const busyAttr = on => on ? `disabled aria-busy="true"` : "";  // the same, for buttons drawn by a render function
+// SQLite datetime('now') is UTC "YYYY-MM-DD HH:MM:SS"
+const parseUtc = s => s ? new Date(s.replace(" ", "T") + "Z") : null;
+function ago(s) {
+  const d = parseUtc(s); if (!d) return "";
+  const m = Math.round((Date.now() - d) / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+}
+async function api(path, opts = {}) {
+  const res = await fetch(path, opts);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || res.statusText);
+  return body;
+}
+const json = (method, data) => ({ method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(data) });
+function setStatusLine(el, msg, isError = false) { el.textContent = msg; el.classList.toggle("error", isError); }
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+// ---------- Theme ----------
+function showTheme() {
+  const dark = document.documentElement.dataset.theme === "dark", b = $("#theme-toggle");
+  b.textContent = dark ? "☀" : "☾";
+  b.title = b.ariaLabel = dark ? "Switch to light theme" : "Switch to dark theme";
+}
+$("#theme-toggle").onclick = () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark", root = document.documentElement;
+  if (!calm.matches) { root.classList.add("theming"); clearTimeout(showTheme.t); showTheme.t = setTimeout(() => root.classList.remove("theming"), 350); }
+  root.dataset.theme = next; localStorage.setItem("theme", next); showTheme();
+};
+// Until you pick one, follow the system setting as it changes.
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", e => {
+  if (!localStorage.getItem("theme")) { document.documentElement.dataset.theme = e.matches ? "dark" : "light"; showTheme(); }
+});
+showTheme();
+
+// ---------- State ----------
+const STATUS_LABELS = { todo: "To do", applied: "Applied", interview: "Interview", offer: "Offer", rejected: "Rejected" };
+const OUTCOME_LABELS = { received: "Received", interview: "Interview", offer: "Offer", rejected: "Rejected", other: "Other" };
+let postings = [], companies = [], suggestions = [];
+const state = { mode: "postings", company: "", info: false, status: "all", selected: null, undo: null, browsing: null };
+
+// Tabs: Postings and Applications share the workspace; Profile replaces it.
+$$("[role=tab]").forEach(b => b.onclick = () => {
+  closeBrowse();  // the page stays open in Chrome: "Back to the application" returns to it
+  $$("[role=tab]").forEach(x => x.setAttribute("aria-selected", x === b));
+  const tab = b.dataset.tab;
+  $("#work").hidden = tab === "profile"; $("#profile").hidden = tab !== "profile";
+  if (tab !== "profile") { state.mode = tab; state.selected = null; render(); }
+  // Pick up a credentials file added while the page was open.
+  if (tab === "applications") api("/api/mail/status").then(m => { Object.assign(mailState, m); renderMail(); }).catch(() => {});
+});
+
+// Search criteria live in the profile, so they survive across browsers.
+const saveSearch = debounce(() => api("/api/profile", json("PUT", {
+  search_interests: $("#interests").value, search_location: $("#location").value })).catch(e => toast(e.message)), 600);
+$("#interests").oninput = $("#location").oninput = saveSearch;
+function searchInput() {
+  const interests = $("#interests").value.trim();
+  if (!interests) { $("#interests").focus(); throw new Error("Enter your interests first."); }
+  return { interests, location: $("#location").value.trim() };
+}
+
+// ---------- Postings ----------
+// Company's own site or a known job board = official; anything else (job aggregators) gets a "via" note.
+const JOB_BOARDS = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|smartrecruiters\.com|recruitee\.com|oraclecloud\.com|amazon\.jobs|jobs\.apple\.com|google\.com)$/;
+const slug = s => (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const isDemo = j => /\/demo\/apply$/.test(j.url);  // the practice posting, served by this app
+function viaHost(j) {
+  if (isDemo(j)) return "";
+  let host; try { host = new URL(j.url).hostname.replace(/^www\./, ""); } catch { return ""; }
+  const company = companies.find(c => c.id === j.company_id);
+  let careersHost = ""; try { careersHost = new URL(company?.careers_url).hostname.replace(/^www\./, ""); } catch {}
+  const official = JOB_BOARDS.test(host) || host === careersHost || slug(host).includes(slug(j.company).slice(0, 6));
+  return official ? "" : host;
+}
+const lastSearch = () => companies.reduce((max, c) => c.last_search_at > max ? c.last_search_at : max, "");
+const inMode = j => state.mode === "postings" ? j.status === "suggested" : j.status !== "suggested";
+const current = () => postings.find(j => j.id === state.selected);
+
+function visible() {
+  const text = $("#f-text").value.trim().toLowerCase(), sort = $("#f-sort").value;
+  const by = { new: (a, b) => b.found_at.localeCompare(a.found_at) || a.company.localeCompare(b.company),
+               company: (a, b) => a.company.localeCompare(b.company) || a.title.localeCompare(b.title),
+               title: (a, b) => a.title.localeCompare(b.title),
+               fit: (a, b) => (b.fit_score ?? -1) - (a.fit_score ?? -1) || b.found_at.localeCompare(a.found_at) };
+  return postings.filter(j => inMode(j) && (!state.company || j.company === state.company)
+      && (state.mode === "postings" || state.status === "all" || j.status === state.status)
+      && (!text || `${j.title} ${j.company} ${j.location}`.toLowerCase().includes(text)))
+    .sort(by[sort]);
+}
+
+function render() {
+  $("#n-postings").textContent = postings.filter(j => j.status === "suggested").length || "";
+  $("#n-applications").textContent = postings.filter(j => j.status !== "suggested").length || "";
+  renderRail(); renderList(); renderDetail(); renderMail(); renderBrowse();
+}
+
+function renderList() {
+  const list = visible(), since = lastSearch(), inView = postings.filter(inMode);
+  const seg = $("#f-status"); seg.hidden = state.mode !== "applications";
+  if (!seg.hidden) seg.innerHTML = [["all", "All"], ...Object.entries(STATUS_LABELS)].map(([v, l]) =>
+    `<button type="button" data-st="${v}" aria-pressed="${state.status === v}">${l} <span class="count">${
+      v === "all" ? inView.length : inView.filter(j => j.status === v).length}</span></button>`).join("");
+  $("#f-summary").textContent = `${list.length} ${state.mode === "postings" ? "posting" : "application"}${list.length === 1 ? "" : "s"}`
+    + (state.company ? ` at ${state.company}` : "");
+  $("#demo-btn").hidden = state.mode !== "applications" || postings.some(j => isDemo(j) && j.status === "todo");
+  const chip = $("#f-company"); chip.hidden = !state.company;
+  chip.innerHTML = `${esc(state.company)} <span class="x" aria-hidden="true">✕</span>`;
+  chip.title = chip.ariaLabel = `Showing only ${state.company}. Click to show all companies.`;
+  const unscored = inView.filter(j => j.fit_score == null).length, sb = $("#score-btn");
+  sb.hidden = !unscored; busy(sb, scoring);
+  sb.textContent = !hasCv ? "Rate fit: add your CV" : scoring ? "Rating fit…" : `Rate fit with my CV (${unscored})`;
+  sb.title = hasCv ? `Gemini rates how well ${unscored} posting${unscored === 1 ? "" : "s"} fit your CV, 0–100`
+    : "Upload your CV in Profile, then each posting gets a 0–100 fit score";
+  const anyScored = list.some(j => j.fit_score != null);  // then unscored rows keep an empty slot, so titles line up
+  $("#rows").innerHTML = list.length ? list.map(j => {
+    const via = viaHost(j), isNew = j.status === "suggested" && since && j.found_at >= since;
+    const acts = state.mode === "postings"
+      ? `<button class="act todo" data-act="todo" title="Keep: add to To do in Applications (t)" aria-label="Add ${esc(j.title)} to To do">+</button>
+         <button class="act dismissed" data-act="dismissed" title="Dismiss (x)" aria-label="Dismiss ${esc(j.title)}">✕</button>`
+      : `<span class="pill ${j.status}">${STATUS_LABELS[j.status] || j.status}</span>`;
+    const fit = j.fit_score == null ? (anyScored ? `<span class="fit" aria-hidden="true"></span>` : "")
+      : `<span class="fit ${fitClass(j.fit_score)}" title="Fit with your CV: ${j.fit_score}/100. ${esc(j.fit_reason)}"
+          aria-label="Fit ${j.fit_score} out of 100">${j.fit_score}</span>`;
+    return `<li class="row ${j.id === state.selected ? "sel" : ""}" data-id="${j.id}"><span class="acts">${acts}</span>${fit}
+      <button class="pick"><span class="t">${esc(j.title)}</span>${isNew ? `<span class="badge" title="Found in the latest search">NEW</span>` : ""}
+        <span class="sub">${[esc(j.company), esc(j.location), `<span title="${esc(j.found_at)} UTC">${ago(j.found_at)}</span>`,
+          via ? `<span class="via" title="Link goes to ${esc(via)}, not the company's own site">via ${esc(via)}</span>` : ""].filter(Boolean).join(" · ")}</span>
+      </button></li>`;
+  }).join("") : `<li class="empty">${inView.length ? "Nothing matches the filter."
+      : state.mode === "postings" ? "Nothing to review. Set your interests, then press ▶ Search all companies."
+      : "Nothing yet. In To review, press + on a posting to keep it here, or press 🧪 Practice applying to try the flow on a fake company."}</li>`;
+}
+
+function renderDetail() {
+  const d = $("#detail"), j = current();
+  const typed = Object.fromEntries($$("#detail [data-q]").map(el => [el.dataset.q, el.value]));
+  const company = state.info && companies.find(c => c.name === state.company);
+  d.classList.toggle("open", !!(j || company));
+  const shown = j ? `j${j.id}` : company ? `c${company.id}` : "";  // animate only when something new opens, not on every refresh
+  const enter = shown !== renderDetail.shown ? "enter" : ""; renderDetail.shown = shown;
+  if (j) {
+    const u = safeUrl(j.url), via = viaHost(j);
+    const actions = j.status === "suggested"
+      ? `<button class="btn" data-act="todo">+ To do</button><button class="btn ghost" data-act="dismissed">Dismiss</button>`
+      : `<select class="status ${j.status}" data-act-select aria-label="Status">${Object.entries(STATUS_LABELS).map(([v, l]) =>
+          `<option value="${v}" ${v === j.status ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+    d.innerHTML = `<div class="d-in ${enter}">
+      <div class="d-head"><h2>${esc(j.title)}</h2><button class="close" data-close aria-label="Close details">✕</button></div>
+      <div class="sub">${esc(j.company)}${j.location ? ` · ${esc(j.location)}` : ""}<br>
+        Found ${ago(j.found_at)}${via ? ` · <span class="via">via ${esc(via)}</span>` : ""}</div>
+      ${j.fit_score == null ? "" : `<p class="fit-line"><span class="fit ${fitClass(j.fit_score)}">${j.fit_score}<small>/100</small></span>
+        <span><b>${j.fit_score >= 70 ? "Good" : j.fit_score >= 40 ? "Partial" : "Weak"} fit with your CV.</b> ${esc(j.fit_reason)}</span></p>`}
+      <div class="d-actions">${actions}${u ? `<a class="btn ghost" href="${esc(u)}" target="_blank" rel="noopener">Open posting ↗</a>` : ""}</div>
+      ${j.status === "suggested" ? "" : `<div class="d-section"><h3>Tailored CV</h3>${j.tailored ? `<div class="line">
+        ${j.has_pdf ? `<a class="btn small" href="/api/internships/${j.id}/cv.pdf" download title="One page, ready to upload">Download PDF</a>` : ""}
+        <a class="btn ghost small" href="/api/internships/${j.id}/cv" title="The tailored .tex (a .zip with your icons and images, if your CV uses any), to edit it yourself">LaTeX source</a></div>
+        <form class="tailor-again" id="tailor-form">
+          <input id="tailor-comment" name="comment" value="${esc(tailorComments[j.id] || "")}" ${tailoring.has(j.id) ? "disabled" : ""}
+            placeholder="Optional note (e.g. keep education first)" aria-label="Note for tailoring again">
+          <button class="btn ghost small" type="submit" ${busyAttr(tailoring.has(j.id))}
+            title="Makes a new version for this posting and replaces this one. Your CV in Profile is never changed">${
+            tailoring.has(j.id) ? "Tailoring…" : "Tailor again"}</button></form>`
+        : `<div class="line"><button class="btn small" data-tailor ${busyAttr(tailoring.has(j.id))}
+          title="Your CV in Profile is never changed">${tailoring.has(j.id) ? "Tailoring…" : "Tailor my CV to this posting"}</button></div>`}
+        <span class="status-line" id="tailor-status" aria-live="polite">${tailoring.has(j.id) ? "About a minute: it tailors, compiles, then trims to one page." : ""}</span>${j.tailored ? changesBox(j) : ""}</div>${applySection(j)}${emailsSection(j)}`}
+      <div class="d-text">${j.description ? esc(j.description.replace(/\n\s*\n\s*\n+/g, "\n\n").trim()) : `<span class="sub">No description saved. Open the posting to read it.</span>`}</div>
+    </div>`;
+  } else if (company) {
+    const u = safeUrl(company.careers_url);
+    d.innerHTML = `<div class="d-in ${enter}">
+      <div class="d-head"><h2>${esc(company.name)}</h2><button class="close" data-close aria-label="Close details">✕</button></div>
+      ${company.reason ? `<div class="sub">${esc(company.reason)}</div>` : ""}
+      <dl class="facts">
+        <dt>Careers page</dt><dd>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/, ""))}</a>` : "none"}</dd>
+        <dt>Source</dt><dd><span class="pill ${company.ats === "custom" ? "" : "direct"}">${company.ats === "custom" ? "web search" : esc(company.ats)}</span></dd>
+        <dt>Last search</dt><dd>${esc(lastSearchText(company))}</dd>
+      </dl>
+      <div><button class="btn ghost danger small" data-del="${company.id}">Remove company</button></div>
+    </div>`;
+  } else {
+    d.innerHTML = `<div class="hint-box">Select a posting to read it here.<br>
+      <kbd>j</kbd> <kbd>k</kbd> move · <kbd>t</kbd> add to To do · <kbd>x</kbd> dismiss<br>
+      <kbd>u</kbd> undo · <kbd>o</kbd> open posting · <kbd>/</kbd> filter · <kbd>Esc</kbd> close</div>`;
+  }
+  for (const el of $$("#detail [data-q]")) if (typed[el.dataset.q]) el.value = typed[el.dataset.q];
+}
+
+// ---------- Gmail ----------
+const mailState = { configured: false, connected: false, checked_at: null, busy: false, msg: "", err: false };
+let mailEvents = {};  // internship id -> emails about it, loaded when opened
+const epochToSql = t => new Date(t * 1000).toISOString().slice(0, 19).replace("T", " ");
+
+function renderMail() {
+  const m = mailState, box = $("#mail-box");
+  box.hidden = state.mode !== "applications";
+  box.innerHTML = (!m.configured
+      ? `<span class="sub" title="Put your Google OAuth client file at data/gmail_credentials.json, then reopen this tab">Gmail not set up: see README, “Email updates”</span>`
+      : !m.connected ? `<button class="btn ghost small" data-mail="connect" ${busyAttr(m.busy)}>${m.busy ? "Connecting…" : "Connect Gmail"}</button>`
+      : `<button class="btn ghost small" data-mail="check" ${busyAttr(m.busy)} title="Read new emails from companies and update statuses">${
+          m.busy ? "Checking email…" : "✉ Check email"}</button>`)
+    + (m.msg ? `<span class="status-line ${m.err ? "error" : ""}">${esc(m.msg)}</span>`
+      : m.checked_at ? `<span class="sub">checked ${ago(epochToSql(m.checked_at))}</span>` : "");
+}
+$("#mail-box").onclick = async e => {
+  const b = e.target.closest("[data-mail]"); if (!b) return;
+  const connect = b.dataset.mail === "connect";
+  Object.assign(mailState, { busy: true, err: false, msg: connect ? "Allow read-only access in the browser tab that opened." : "" });
+  renderMail();
+  try {
+    if (connect) { await api("/api/mail/connect", { method: "POST" }); mailState.msg = "Connected."; }
+    else {
+      const r = await api("/api/mail/check", { method: "POST" });
+      mailState.msg = `${plural(r.read, "new email")}, ${r.matched} about your applications, ${r.updates.length} updated.`;
+      mailEvents = {};
+      postings = await api("/api/internships"); render();
+      if (r.updates.length) toast(r.updates.map(u => `${u.company}: ${STATUS_LABELS[u.status]}`).join(" · "));
+    }
+  } catch (err) { Object.assign(mailState, { msg: err.message, err: true }); }
+  Object.assign(mailState, { busy: false }, await api("/api/mail/status").catch(() => ({})));
+  renderMail();
+};
+
+function emailsSection(j) {
+  const ev = mailEvents[j.id];
+  if (ev === undefined) {
+    mailEvents[j.id] = null;
+    api(`/api/internships/${j.id}/mail`).then(r => { mailEvents[j.id] = r; if (state.selected === j.id) renderDetail(); }).catch(() => {});
+  }
+  if (!ev || !ev.length) return "";
+  return `<div class="d-section"><h3>Emails</h3><ul class="mails">${ev.map(m => `<li>
+    <span class="pill ${m.outcome === "received" ? "applied" : m.outcome}">${esc(OUTCOME_LABELS[m.outcome] || m.outcome)}</span>
+    <span title="${esc(m.sender)}">${esc(m.subject || "(no subject)")}</span><span class="sub">${ago(m.received_at)}</span></li>`).join("")}</ul></div>`;
+}
+
+// ---------- Applying ----------
+// The posting opens in a real Chrome window kept out of sight; the Apply view shows it live and sends your input back.
+const applyState = { id: null, open: false, msg: "", err: false, busy: "", questions: [], answered: [] };
+const applyFor = j => applyState.id === j.id ? applyState : { open: false, msg: "", err: false, busy: "", questions: [], answered: [] };
+
+function applySection(j) {  // in the posting's detail
+  if (state.browsing === j.id) return `<div class="d-section"><h3>Apply</h3>
+    <span class="sub">You're applying on the page beside this. Fill this page, your questions and I submitted it are
+      in the bar under it; ← Back returns to your postings.</span></div>`;
+  const s = applyFor(j), opening = s.busy === "open";
+  return `<div class="d-section"><h3>Apply</h3>
+    <span class="sub">Opens the posting's page right here, live: you click and type in it, the app fills the form.
+      Passwords and the final Submit are always yours.</span>
+    <div class="line">
+      <button class="btn small" data-apply="${s.open ? "view" : "open"}" ${busyAttr(opening)}>${
+        opening ? "Opening…" : s.open ? "Back to the application" : "Apply here"}</button>
+      ${j.status === "todo" ? `<button class="btn small ghost" data-act="applied" ${s.busy ? "disabled" : ""}>I submitted it</button>` : ""}
+    </div>
+    ${s.msg && !s.open ? `<span class="status-line ${s.err ? "error" : ""}" aria-live="polite">${esc(s.msg)}</span>` : ""}
+  </div>`;
+}
+
+function answeredList(s) {  // answers taken from your CV: shown with the reason, so a wrong one is easy to spot
+  return s.answered?.length ? `<div class="answered"><h3>Answered from your CV</h3><ul>${s.answered.map(a =>
+    `<li><span>${esc(a.label)}</span><b>${esc(a.answer)}</b>${a.why ? `<span class="sub">${esc(a.why)}</span>` : ""}</li>`).join("")}</ul>
+    <span class="sub">Wrong? Change it on the page.</span></div>` : "";
+}
+
+function questionsForm(s) {
+  const qs = s.questions.map(f => {
+    const opts = f.type === "checkbox" ? ["Yes", "No"] : (f.options || []).filter(Boolean);
+    const id = esc(f.id), ph = f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : "";
+    const inType = ["number", "date", "month", "email", "url"].includes(f.type) ? ` type="${f.type}"` : "";
+    const input = opts.length ? `<select data-q="${id}"><option value=""></option>${opts.map(o => `<option>${esc(o)}</option>`).join("")}</select>`
+      : f.type === "textarea" ? `<textarea data-q="${id}" rows="3"${ph}></textarea>` : `<input data-q="${id}"${inType}${ph}>`;
+    return `<label class="q"><span>${esc(f.label || "(field without a label)")}${f.required ? ' <span class="req">required</span>' : ""}</span>${
+      f.hint ? `<span class="sub">${esc(f.hint)}</span>` : ""}${input}</label>`;
+  }).join("");
+  return qs ? `<form class="questions" id="q-form">${qs}<button class="btn small" ${s.busy ? "disabled" : ""}>Save answers and fill</button></form>` : "";
+}
+
+// Under the live page: one row with the actions; the rest opens upward when there is something to read.
+const dock = { open: false };
+function browseDock(j) {
+  const s = applyFor(j), filling = s.busy === "fill", n = s.questions.length;
+  const more = `<div class="b-dock-more" id="b-dock-more">
+      ${j.fit_score == null ? "" : `<p class="fit-line"><span class="fit ${fitClass(j.fit_score)}">${j.fit_score}<small>/100</small></span>
+        <span class="sub">${esc(j.fit_reason)}</span></p>`}
+      ${s.msg ? `<span class="status-line ${s.err ? "error" : ""}" aria-live="polite">${esc(s.msg)}</span>`
+        : `<span class="sub">Log in if needed and go to the application form, then press Fill this page.</span>`}
+      ${answeredList(s)}
+      ${questionsForm(s)}
+      ${!j.tailored ? "" : j.has_pdf ? `<span class="sub">When you click the page's CV upload, the app offers your tailored PDF.</span>`
+        : `<span class="sub">Tailored before PDFs existed: press Tailor again on the posting to get the one-page PDF.</span>`}
+      <span class="sub">Passwords and the final Submit are always yours. Click the page before typing: your keys go to it while it has focus.</span>
+    </div>`;
+  return `${dock.open ? more : ""}<div class="b-dock-row">
+    <span class="b-dock-title" title="${esc(j.title)} · ${esc(j.company)}"><b>${esc(j.title)}</b><span class="sub">${esc(j.company)}</span></span>
+    ${j.fit_score == null ? "" : `<span class="fit ${fitClass(j.fit_score)}" title="Fit with your CV">${j.fit_score}<small>/100</small></span>`}
+    <button class="btn small" data-apply="fill" ${busyAttr(filling)} title="Fills the form shown above with your profile">${
+      filling ? "Filling…" : "Fill this page"}</button>
+    ${j.status === "todo" ? `<button class="btn small ghost" data-act="applied" ${s.busy ? "disabled" : ""}
+        title="Press after you submitted the form: moves it to Applied">I submitted it</button>`
+      : `<span class="pill ${j.status}">${STATUS_LABELS[j.status] || j.status}</span>`}
+    ${j.has_pdf ? `<a class="btn ghost small" href="/api/internships/${j.id}/cv.pdf" download title="Your one-page CV for this posting">CV PDF</a>` : ""}
+    <button class="btn ghost small" data-dock aria-expanded="${dock.open}" aria-controls="b-dock-more">${
+      dock.open ? "Hide ▾" : n ? `${plural(n, "question")} ▴` : "Details ▴"}</button>
+  </div>`;
+}
+
+function renderBrowse() {
+  const j = state.browsing != null && postings.find(p => p.id === state.browsing);
+  if (!j) return;
+  const typed = Object.fromEntries($$("#b-dock [data-q]").map(el => [el.dataset.q, el.value]));
+  $("#b-dock").innerHTML = browseDock(j);
+  for (const el of $$("#b-dock [data-q]")) if (typed[el.dataset.q]) el.value = typed[el.dataset.q];
+}
+const renderApply = () => { renderDetail(); renderBrowse(); };
+
+function openBrowse(id) {
+  if (id !== applyState.id) dock.open = false;
+  state.browsing = id; state.selected = id;  // its description stays open beside the page
+  $("#work").classList.add("applying"); $("#browse").hidden = false; $("#b-wait").hidden = false;
+  render(); startStream(); live.focus();
+}
+function closeBrowse() {
+  if (state.browsing == null) return;
+  stopStream(); state.browsing = null;
+  $("#browse").hidden = true; $("#work").classList.remove("applying"); render();
+}
+
+async function applyStep(id, step) {
+  if (step === "view") return openBrowse(id);
+  Object.assign(applyState, { id, err: false, busy: step, msg: "", questions: [], answered: [] });  // the busy button says what is happening
+  if (step === "open") { applyState.open = false; dock.open = false; }
+  renderApply();
+  try {
+    if (step === "open") {
+      await api(`/api/apply/${id}/open`, { method: "POST" });
+      Object.assign(applyState, { open: true, busy: "" });
+      openBrowse(id);
+    } else {
+      const r = await api(`/api/apply/${id}/fill`, { method: "POST" });
+      Object.assign(applyState, { questions: r.questions, answered: r.answered || [] });
+      applyState.msg = !r.fields ? "No form fields on this page. Go to the application form in Chrome first." : [
+        r.filled ? `Filled ${r.filled} field${r.filled === 1 ? "" : "s"}.` : "Nothing new that your profile or CV answers.",
+        r.answered?.length && `${plural(r.answered.length, "of them was", "of them were")} answered from your CV: check them below.`,
+        r.questions.length && `${plural(r.questions.length, "question needs", "questions need")} your answer below.`,
+        r.passwords && "Type your password yourself.",
+        r.files.length && `Upload these on the page: ${r.files.join(", ")} (click the upload button; for a CV the app offers your tailored PDF).`,
+        "Check the page, then go to the next step and fill again, or submit."].filter(Boolean).join(" ");
+    }
+  } catch (err) { Object.assign(applyState, { msg: err.message, err: true }); }
+  applyState.busy = "";
+  if (step === "fill") dock.open = true;  // show what was filled and what it asks
+  renderApply();
+}
+
+document.addEventListener("submit", async e => {
+  if (e.target.id !== "q-form") return;
+  e.preventDefault();
+  const items = applyState.questions.map(f => ({ id: f.id, label: f.label,
+    value: e.target.querySelector(`[data-q="${CSS.escape(f.id)}"]`)?.value || "" }));
+  try {
+    const r = await api("/api/apply/answers", json("POST", items));
+    const filled = items.filter(a => a.value.trim() && !r.failed.includes(a.id)).length;
+    applyState.questions = applyState.questions.filter((f, i) => r.failed.includes(f.id) || !items[i].value.trim());
+    const savedNote = r.saved ? (r.saved === filled ? " and saved for next time" : ` (${plural(r.saved, "answer")} saved for next time)`) : "";
+    Object.assign(applyState, { err: false, msg: `Filled ${plural(filled, "answer")}${savedNote}.`
+      + (r.failed.length ? ` ${r.failed.length} could not be filled: do those on the page.` : "") });
+    loadAnswers();
+  } catch (err) { Object.assign(applyState, { msg: err.message, err: true }); }
+  renderApply();
+});
+
+// ---------- Live view of the page (frames in over server-sent events, your input out in ordered batches) ----------
+const live = $("#b-screen"), shot = $("#b-img");
+const view = { source: null, meta: null, shown: false, point: null, anchor: null, outbox: [], sending: false };
+
+function startStream() {
+  sendSize();
+  view.source?.close();
+  view.source = new EventSource("/api/browser/stream");
+  view.source.onmessage = e => showFrame(JSON.parse(e.data));
+}
+function stopStream() {
+  view.source?.close(); view.source = null; hideMenu();
+  api("/api/browser/stop", { method: "POST" }).catch(() => {});
+}
+function sendSize() {
+  const r = live.getBoundingClientRect();
+  api("/api/browser/start", json("POST", { width: Math.round(r.width), height: Math.round(r.height) })).catch(err => toast(err.message));
+}
+new ResizeObserver(debounce(() => { if (view.source) sendSize(); }, 300)).observe(live);
+
+function showFrame(s) {
+  if (s.frame) { shot.src = `data:image/jpeg;base64,${s.frame}`; view.meta = s.meta; $("#b-wait").hidden = true; }
+  $("#b-url").textContent = $("#b-url").title = s.url || "";
+  const askFile = !!s.file && $("#b-file").hidden;
+  $("#b-file").hidden = !s.file;
+  if (askFile) {
+    $("#b-file-input").multiple = s.file.multiple; $("#b-file-input").value = "";
+    const j = postings.find(p => p.id === state.browsing), pdf = !!j?.has_pdf;
+    $("#b-file-cv").innerHTML = pdf
+      ? `<button class="btn small" id="b-file-use">Use my tailored CV</button><span class="sub">The one-page PDF made for ${esc(j.company)}</span>`
+      : `<span class="sub">No tailored CV for this posting yet: tailor it from the posting to get a one-page PDF here.</span>`;
+    $("#b-file-or").textContent = pdf ? "Or pick another file:" : "Pick a file here: it goes straight into the page's upload field.";
+    ($("#b-file-use") || $("#b-file-input")).focus();
+  }
+  view.shown = s.shown;
+  $("#b-window").textContent = s.shown ? "Hide real window" : "Show real window";
+}
+
+// Screen pixels -> page pixels. The picture is drawn "contain" from the top left, so one scale covers both axes.
+function toPage(e) {
+  const m = view.meta, r = shot.getBoundingClientRect();
+  if (!m?.deviceWidth) return null;
+  const k = Math.min(r.width / m.deviceWidth, r.height / m.deviceHeight);
+  const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
+  return x >= 0 && y >= 0 && x <= m.deviceWidth && y <= m.deviceHeight ? { x, y } : null;
+}
+
+function send(ev) {
+  const last = view.outbox[view.outbox.length - 1];
+  if (last && ev.kind === "mouse" && ev.type === "move" && last.kind === "mouse" && last.type === "move") view.outbox.pop();
+  else if (last && ev.kind === "wheel" && last.kind === "wheel") { last.dx += ev.dx; last.dy += ev.dy; return flush(); }
+  view.outbox.push(ev); flush();
+}
+async function flush() {  // one request at a time, so clicks and keys reach the page in the order you made them
+  if (view.sending || !view.outbox.length) return;
+  view.sending = true;
+  const batch = view.outbox; view.outbox = [];
+  try { const r = await api("/api/browser/input", json("POST", batch)); if (r.select) showMenu(r.select); }
+  catch (err) { toast(err.message); }
+  view.sending = false; flush();
+}
+
+const BUTTONS = ["left", "middle", "right"];
+shot.addEventListener("mousedown", e => {
+  e.preventDefault(); live.focus(); hideMenu();
+  const p = toPage(e); if (!p) return;
+  view.point = view.anchor = { clientX: e.clientX, clientY: e.clientY };
+  send({ kind: "mouse", type: "down", ...p, button: BUTTONS[e.button] || "left", count: e.detail || 1 });
+});
+addEventListener("mouseup", e => {
+  if (!view.point) return;
+  const p = toPage(e) || {}; view.point = null;
+  send({ kind: "mouse", type: "up", x: p.x ?? 0, y: p.y ?? 0, button: BUTTONS[e.button] || "left", count: e.detail || 1 });
+});
+shot.addEventListener("mousemove", e => { const p = toPage(e); if (p) send({ kind: "mouse", type: "move", ...p }); });
+shot.addEventListener("contextmenu", e => e.preventDefault());
+shot.addEventListener("wheel", e => {
+  e.preventDefault();
+  const p = toPage(e), unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1;
+  if (p) send({ kind: "wheel", ...p, dx: e.deltaX * unit, dy: e.deltaY * unit });
+}, { passive: false });
+
+const MODIFIERS = ["Shift", "Control", "Alt", "Meta"];
+const fromOverlay = e => e.target.closest("#b-menu, #b-file");
+live.addEventListener("keydown", e => {
+  if (fromOverlay(e)) { if (e.key === "Escape") { e.stopPropagation(); hideMenu(); chooseOption(null); live.focus(); } return; }
+  if (e.isComposing) return;
+  const altGr = e.getModifierState("AltGraph"), mod = (e.ctrlKey || e.metaKey) && !altGr;
+  if (mod && e.key.toLowerCase() === "v") return;  // let the paste event below carry the clipboard text
+  e.preventDefault(); e.stopPropagation();
+  const printable = e.key.length === 1 && (altGr || !(e.ctrlKey || e.metaKey || e.altKey));
+  send({ kind: "key", type: "down", key: e.key, text: printable ? e.key : undefined });
+});
+live.addEventListener("keyup", e => {
+  if (fromOverlay(e) || e.isComposing) return;
+  e.preventDefault();
+  const altGr = e.getModifierState("AltGraph");
+  if (!(e.key.length === 1 && (altGr || !(e.ctrlKey || e.metaKey || e.altKey)))) send({ kind: "key", type: "up", key: e.key });
+});
+live.addEventListener("paste", e => {
+  if (fromOverlay(e)) return;
+  e.preventDefault();
+  const text = e.clipboardData.getData("text");
+  if (text) send({ kind: "text", text });
+});
+// Leaving with Ctrl or Shift held would leave it stuck down in the page.
+live.addEventListener("blur", () => MODIFIERS.forEach(key => send({ kind: "key", type: "up", key })));
+
+// Chrome draws dropdown lists in their own window, which the stream can't show: the app draws them instead.
+function showMenu(sel) {
+  const m = $("#b-menu"), r = live.getBoundingClientRect(), at = view.anchor || { clientX: r.left + 20, clientY: r.top + 20 };
+  m.innerHTML = sel.options.map((o, i) =>
+    `<button type="button" role="option" data-i="${i}" aria-selected="${i === sel.selected}">${esc(o) || "&nbsp;"}</button>`).join("");
+  m.hidden = false;
+  m.style.left = `${Math.max(4, Math.min(at.clientX - r.left, r.width - m.offsetWidth - 4))}px`;
+  m.style.top = `${Math.max(4, Math.min(at.clientY - r.top + 8, r.height - m.offsetHeight - 4))}px`;
+  (m.querySelector('[aria-selected="true"]') || m.querySelector("button"))?.focus();
+  view.point = null;  // the click that opened it is over
+}
+function hideMenu() { $("#b-menu").hidden = true; }
+function chooseOption(index) {
+  api("/api/browser/select", json("POST", { index })).catch(err => toast(err.message));
+}
+$("#b-menu").onclick = e => {
+  const b = e.target.closest("[data-i]"); if (!b) return;
+  hideMenu(); chooseOption(Number(b.dataset.i)); live.focus();
+};
+$("#b-menu").addEventListener("keydown", e => {
+  const items = $$("#b-menu button"), i = items.indexOf(document.activeElement);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus(); }
+});
+
+async function sendFiles(files) {
+  const fd = new FormData();
+  for (const f of files) fd.append("files", f);
+  $("#b-file").hidden = true; live.focus();
+  try { await api("/api/browser/files", { method: "POST", body: fd }); } catch (err) { toast(err.message); }
+}
+$("#b-file-input").onchange = e => sendFiles(e.target.files);
+$("#b-file-cancel").onclick = () => sendFiles([]);
+$("#b-file-cv").onclick = async e => {
+  const b = e.target.closest("#b-file-use"); if (!b) return;
+  busy(b, true, "Attaching…");
+  try { await api(`/api/browser/files/cv/${state.browsing}`, { method: "POST" }); $("#b-file").hidden = true; live.focus(); toast("Tailored CV attached."); }
+  catch (err) { busy(b, false); toast(err.message); }
+};
+
+$("#b-close").onclick = closeBrowse;
+$$("[data-nav]").forEach(b => b.onclick = () => {
+  live.focus();
+  api("/api/browser/nav", json("POST", { action: b.dataset.nav })).catch(err => toast(err.message));
+});
+$("#b-window").onclick = () => api("/api/browser/window", json("POST", { show: !view.shown })).catch(err => toast(err.message));
+$("#b-dock").onclick = e => {
+  if (e.target.closest("[data-dock]")) { dock.open = !dock.open; return renderBrowse(); }
+  const a = e.target.closest("[data-act]"); if (a) return act(state.browsing, a.dataset.act);
+  const ap = e.target.closest("[data-apply]"); if (ap) applyStep(state.browsing, ap.dataset.apply);
+};
+
+async function loadInternships() { postings = await api("/api/internships"); render(); }
+
+function select(id) {
+  state.selected = id; render();
+  $(".row.sel")?.scrollIntoView({ block: "nearest" });
+}
+
+async function act(id, status) {
+  const before = postings.find(j => j.id === id)?.status, idx = visible().findIndex(j => j.id === id);
+  // Slide the row out while the server saves, so you see where it went.
+  const leaves = state.mode === "postings" || status === "dismissed" || (state.status !== "all" && state.status !== status);
+  if (leaves) $(`.row[data-id="${id}"]`)?.classList.add("leaving");
+  try { await Promise.all([api(`/api/internships/${id}`, json("PATCH", { status })), pause(leaves ? 180 : 0)]); }
+  catch (err) { toast(err.message); return loadInternships(); }
+  if (status === "dismissed" && state.browsing === id) closeBrowse();
+  postings = await api("/api/internships");
+  // The posting left this view: move on to the one that took its place, for fast triage.
+  const list = visible();
+  if (state.selected === id && !list.some(j => j.id === id)) state.selected = list[Math.min(idx, list.length - 1)]?.id ?? null;
+  render();
+  state.undo = { id, before };
+  toast(status === "dismissed" ? "Dismissed." : `Moved to ${STATUS_LABELS[status]}.`, { label: "Undo", run: undo });
+}
+async function undo() {
+  const u = state.undo; if (!u) return;
+  state.undo = null;
+  try { await api(`/api/internships/${u.id}`, json("PATCH", { status: u.before })); } catch (err) { return toast(err.message); }
+  postings = await api("/api/internships");
+  state.selected = visible().some(j => j.id === u.id) ? u.id : state.selected;
+  render(); toast("Undone.");
+}
+
+// What tailoring changed, loaded when a tailored posting is opened. Words not in your CV are marked.
+let cvChanges = {};
+function changesBox(j) {
+  const ch = cvChanges[j.id];
+  if (ch === undefined) {
+    cvChanges[j.id] = null;
+    api(`/api/internships/${j.id}/cv/changes`).then(r => { cvChanges[j.id] = r; if (state.selected === j.id) renderDetail(); })
+      .catch(() => { cvChanges[j.id] = { lines: [], moved: [] }; });
+  }
+  if (!ch) return "";
+  const added = ch.lines.filter(c => c.kind === "added"), removed = ch.lines.filter(c => c.kind === "removed");
+  const flagged = added.filter(c => c.new.length).length;
+  const mark = c => {
+    if (!c.new.length) return esc(c.text);
+    const pat = c.new.slice().sort((a, b) => b.length - a.length)
+      .map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    const re = new RegExp(`(?<![A-Za-z0-9_+#-])(?:${pat})(?![A-Za-z0-9_+#-])`, "g");
+    let out = "", i = 0;
+    for (const m of c.text.matchAll(re)) {
+      out += esc(c.text.slice(i, m.index)) + `<mark>${esc(m[0])}</mark>`;
+      i = m.index + m[0].length;
+    }
+    return out + esc(c.text.slice(i));
+  };
+  const counts = [[added.length, "reworded"], [removed.length, "dropped"], [ch.moved.length, "moved"]]
+    .filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(", ") || "no changes";
+  return `<details class="changes" ${flagged ? "open" : ""}><summary>Review changes · ${counts}${
+      flagged ? ` · <span class="warn">${plural(flagged, "line")} with words not in your CV</span>` : ""}</summary>
+    ${added.length ? `<p class="sub">Highlighted words don't appear anywhere in your CV: check they are true before using it.</p>
+    <ul>${added.sort((x, y) => y.new.length - x.new.length).map(c => `<li>${mark(c)}</li>`).join("")}</ul>` : ""}
+    ${ch.moved.length ? `<h3>Moved up or around</h3><ul class="sub">${ch.moved.map(m => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}
+    ${removed.length ? `<h3>Dropped</h3><ul class="dropped">${removed.map(c => `<li>${esc(c.text)}</li>`).join("")}</ul>` : ""}
+  </details>`;
+}
+
+const tailoring = new Set();  // posting ids being tailored, so the spinner survives re-renders
+const tailorComments = {};    // posting id -> draft note for Tailor again
+async function tailorCv(id) {
+  const comment = (tailorComments[id] || "").trim();
+  tailoring.add(id); renderDetail();
+  try {
+    await api(`/api/internships/${id}/cv`, json("POST", comment ? { comment } : {}));
+    delete cvChanges[id]; delete tailorComments[id]; tailoring.delete(id);
+    postings = await api("/api/internships"); render(); toast("Tailored CV ready: one page, as a PDF.");
+  } catch (err) {
+    tailoring.delete(id); if (state.selected === id) renderDetail();
+    const line = $("#tailor-status"); if (line && state.selected === id) setStatusLine(line, err.message, true); else toast(err.message);
+  }
+}
+
+$("#rows").onclick = e => {
+  const row = e.target.closest(".row"); if (!row) return;
+  const id = Number(row.dataset.id), a = e.target.closest("[data-act]");
+  if (a) act(id, a.dataset.act); else select(id);
+};
+$("#detail").onclick = e => {
+  if (e.target.closest("[data-close]")) { if (state.selected) state.selected = null; else state.info = false; return render(); }
+  const a = e.target.closest("[data-act]"); if (a && state.selected) return act(state.selected, a.dataset.act);
+  const tb = e.target.closest("[data-tailor]"); if (tb) return tailorCv(state.selected);
+  const ap = e.target.closest("[data-apply]"); if (ap) return applyStep(state.selected, ap.dataset.apply);
+  const del = e.target.closest("[data-del]"); if (del) removeCompany(Number(del.dataset.del));
+};
+$("#detail").onchange = e => { if (e.target.matches("[data-act-select]")) act(state.selected, e.target.value); };
+$("#detail").addEventListener("input", e => { if (e.target.id === "tailor-comment" && state.selected != null) tailorComments[state.selected] = e.target.value; });
+$("#detail").addEventListener("submit", e => { if (e.target.id === "tailor-form" && state.selected != null) { e.preventDefault(); tailorCv(state.selected); } });
+$("#f-status").onclick = e => { const b = e.target.closest("[data-st]"); if (b) { state.status = b.dataset.st; render(); } };
+for (const id of ["#f-text", "#f-sort"]) $(id).addEventListener("input", render);
+$("#score-btn").onclick = () => hasCv ? scoreFit() : $('[data-tab="profile"]').click();
+$("#demo-btn").onclick = async () => {
+  const btn = $("#demo-btn"); busy(btn, true, "Adding…");
+  try {
+    const { id } = await api("/api/demo", { method: "POST" });
+    Object.assign(state, { company: "", info: false, status: "all" }); $("#f-text").value = "";
+    await loadInternships(); select(id);
+    toast("Demo posting added. Press Apply here to start.");
+  } catch (err) { toast(err.message); }
+  busy(btn, false);
+};
+$("#f-company").onclick =() => { state.company = ""; state.info = false; render(); };
+
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || $("#work").hidden || state.browsing != null || e.target.closest("input, select, textarea")) return;
+  const list = visible(), i = list.findIndex(j => j.id === state.selected), j = current();
+  const move = d => { const n = list[i < 0 ? 0 : Math.max(0, Math.min(list.length - 1, i + d))]; if (n) select(n.id); };
+  switch (e.key) {
+    case "j": case "ArrowDown": move(1); break;
+    case "k": case "ArrowUp": move(-1); break;
+    case "t": if (j && j.status !== "todo") act(j.id, "todo"); break;
+    case "x": if (j) act(j.id, "dismissed"); break;
+    case "u": undo(); break;
+    case "o": if (j && safeUrl(j.url)) window.open(j.url, "_blank", "noopener"); break;
+    case "/": $("#f-text").focus(); break;
+    case "Escape": state.selected = null; state.info = false; render(); break;
+    default: return;
+  }
+  e.preventDefault();
+});
+
+$("#play").onclick = async () => {
+  const btn = $("#play"), line = $("#play-status");
+  try {
+    const body = searchInput();
+    busy(btn, true, "Searching…"); setStatusLine(line, "Every company is searched: this takes 1–2 minutes.");
+    const r = await api("/api/play", json("POST", body));
+    const errs = Object.entries(r.errors);
+    setStatusLine(line, `${plural(r.found, "match", "matches")}, ${r.new} new.` + (errs.length ? ` Failed: ${errs.map(([n]) => n).join(", ")}.` : ""));
+    line.title = errs.map(([n, m]) => `${n}: ${m}`).join("\n");
+    companies = await api("/api/companies");  // first: the NEW badge uses their last search time
+    await loadInternships();
+    if (hasCv && r.new) scoreFit();
+  } catch (err) { setStatusLine(line, err.message, true); }
+  busy(btn, false);
+};
+
+// How well each posting fits your CV, rated by Gemini. Runs after a search and from the list's Score button.
+let scoring = false;
+async function scoreFit() {
+  if (scoring) return;
+  scoring = true; renderList();
+  try { const r = await api("/api/internships/score", { method: "POST" }); await loadInternships(); toast(`Rated fit for ${plural(r.scored, "posting")}.`); }
+  catch (err) { toast(err.message); }
+  scoring = false; renderList();
+}
+const fitClass = s => s >= 70 ? "hi" : s >= 40 ? "mid" : "lo";
+
+// ---------- Companies (rail) ----------
+function lastSearchText(c) {
+  if (!c.last_search_at) return "Never searched";
+  if (c.last_error) return `Failed ${ago(c.last_search_at)}: ${c.last_error}`;
+  const n = c.last_found || 0;
+  return `${n} match${n === 1 ? "" : "es"} · ${ago(c.last_search_at)}`;
+}
+const dotClass = c => !c.last_search_at ? "never" : c.last_error ? "failed" : c.last_found ? "ok" : "";
+
+function renderRail() {
+  const counts = {};
+  for (const j of postings.filter(inMode)) counts[j.company] = (counts[j.company] || 0) + 1;
+  $("#n-companies").textContent = companies.length || "";
+  const row = (name, label, n, dot, title) => `<li><button class="co ${state.company === name ? "active" : ""}" data-company="${esc(name)}" title="${esc(title)}">
+    ${dot}<span class="name">${esc(label)}</span><span class="n">${n || ""}</span></button></li>`;
+  $("#company-list").innerHTML = row("", "All companies", postings.filter(inMode).length, `<span class="dot" style="visibility:hidden"></span>`, "")
+    + companies.map(c => row(c.name, c.name, counts[c.name], `<span class="dot ${dotClass(c)}"></span>`, lastSearchText(c))).join("");
+  $("#suggest-box").hidden = !suggestions.length;
+  $("#suggest-list").innerHTML = suggestions.map((c, i) => `<li class="sugg">
+    <span class="name" title="${esc(c.reason)}">${esc(c.name)}</span>
+    <button class="btn ghost small" data-add="${i}">Add</button></li>`).join("");
+}
+
+$("#company-list").onclick = e => {
+  closeBrowse();  // picking a company means going back to the list
+  const b = e.target.closest("[data-company]"); if (!b) return;
+  const name = b.dataset.company;
+  state.company = state.company === name ? "" : name;
+  state.info = !!state.company; state.selected = null; render();
+};
+async function loadCompanies() { companies = await api("/api/companies"); render(); }
+async function removeCompany(id) {
+  try { await api(`/api/companies/${id}`, { method: "DELETE" }); } catch (err) { return toast(err.message); }
+  state.company = ""; state.info = false; loadCompanies();
+}
+$("#add-form").onsubmit = async e => {
+  e.preventDefault();
+  try { await api("/api/companies", json("POST", Object.fromEntries(new FormData(e.target)))); e.target.reset(); loadCompanies(); }
+  catch (err) { toast(err.message); }
+};
+$("#suggest").onclick = async () => {
+  const btn = $("#suggest"), line = $("#suggest-status");
+  try {
+    const body = searchInput();
+    busy(btn, true, "Suggesting…"); setStatusLine(line, "Usually under a minute.");
+    suggestions = await api("/api/companies/suggest", json("POST", body));
+    setStatusLine(line, suggestions.length ? "" : "No new companies found.");
+    renderRail();
+  } catch (err) { setStatusLine(line, err.message, true); }
+  busy(btn, false);
+};
+$("#suggest-close").onclick = () => { suggestions = []; renderRail(); };
+$("#suggest-list").onclick = async e => {
+  const b = e.target.closest("[data-add]"); if (!b) return;
+  try {
+    await api("/api/companies", json("POST", suggestions[b.dataset.add]));
+    suggestions.splice(Number(b.dataset.add), 1); loadCompanies();
+  } catch (err) { toast(err.message); }
+};
+
+// ---------- Profile (autosaves) ----------
+const LISTS = ["education", "experience"];
+const form = $("#profile-form");
+let dirty = false;
+
+function addEntry(list, data = {}) {
+  const node = $(`#${list}-tpl`).content.firstElementChild.cloneNode(true);
+  node.querySelectorAll("[data-k]").forEach(i => i.value = data[i.dataset.k] || "");
+  node.querySelector(".remove").onclick = () => { node.remove(); queueSave(); };
+  $(`#${list}-list`).append(node);
+}
+$$("[data-add-entry]").forEach(b => b.onclick = () => addEntry(b.dataset.addEntry));
+
+function readList(list) {
+  return $$(`#${list}-list .entry`)
+    .map(e => Object.fromEntries([...e.querySelectorAll("[data-k]")].map(i => [i.dataset.k, i.value.trim()])))
+    .filter(o => Object.values(o).some(Boolean));
+}
+
+async function saveProfile(keepalive = false) {
+  if (!dirty) return;
+  dirty = false;
+  const data = Object.fromEntries([...form.elements].filter(el => el.name).map(el => [el.name, el.value]));
+  for (const list of LISTS) data[list] = JSON.stringify(readList(list));
+  try { await api("/api/profile", { ...json("PUT", data), keepalive }); setStatusLine($("#save-status"), "All changes saved"); }
+  catch (err) { dirty = true; setStatusLine($("#save-status"), `Not saved: ${err.message}`, true); }
+}
+const saveSoon = debounce(saveProfile, 700);
+function queueSave() { dirty = true; setStatusLine($("#save-status"), "Saving…"); saveSoon(); }
+form.addEventListener("input", e => { if (e.target.id !== "cv-file") queueSave(); });
+form.onsubmit = e => { e.preventDefault(); saveProfile(); };
+window.addEventListener("beforeunload", () => { saveProfile(true); if (state.browsing != null) navigator.sendBeacon("/api/browser/stop"); });  // don't lose the last keystrokes or leave the stream running
+
+async function loadProfile() {
+  const p = await api("/api/profile");
+  for (const el of form.elements) if (el.name) el.value = p[el.name] || "";
+  for (const list of LISTS) {
+    $(`#${list}-list`).innerHTML = "";
+    let items = [];
+    try { items = JSON.parse(p[list] || "[]"); } catch {}
+    (items.length ? items : [{}]).forEach(i => addEntry(list, i));
+  }
+  showCvStatus(p.has_cv, p.cv_files);
+  // Older versions kept the search criteria in this browser only: carry them over once.
+  $("#interests").value = p.search_interests ?? localStorage.getItem("interests") ?? "";
+  $("#location").value = p.search_location ?? localStorage.getItem("location") ?? "";
+  if (p.search_interests === undefined && $("#interests").value) saveSearch();
+}
+
+async function loadAnswers() {
+  const rows = await api("/api/answers");
+  $("#answers-list").innerHTML = rows.length ? rows.map(r => `<li><span class="aq">${esc(r.question)}</span><span>${esc(r.answer)}</span>
+    <button type="button" class="btn ghost small" data-del-answer="${esc(r.question)}" aria-label="Forget this answer">✕</button></li>`).join("")
+    : `<li class="sub" style="display:block">None yet. Answers you give while applying are saved here.</li>`;
+}
+$("#answers-list").onclick = async e => {
+  const b = e.target.closest("[data-del-answer]"); if (!b) return;
+  await api(`/api/answers?question=${encodeURIComponent(b.dataset.delAnswer)}`, { method: "DELETE" }); loadAnswers();
+};
+
+let hasCv = false;
+function showCvStatus(has, files) {
+  hasCv = has; renderList();
+  $("#cv-status").innerHTML = !has ? "No CV yet"
+    : `Uploaded${files ? ` with ${files} file${files === 1 ? "" : "s"} (icons, images)` : ""} · <a href="/api/cv">download</a>`;
+}
+
+// Uploads as soon as a file is picked.
+$("#cv-file").onchange = async () => {
+  const file = $("#cv-file").files[0]; if (!file) return;
+  const fd = new FormData(); fd.append("file", file);
+  try { const r = await api("/api/cv", { method: "POST", body: fd }); toast("CV uploaded.");showCvStatus(true, r.files); loadInternships(); }
+  catch (err) { toast(err.message); }
+  $("#cv-file").value = "";
+};
+
+Promise.all([api("/api/companies"), api("/api/internships")])
+  .then(([c, p]) => { companies = c; postings = p; render(); })
+  .catch(err => toast(err.message));
+loadProfile(); loadAnswers();
+api("/api/mail/status").then(m => { Object.assign(mailState, m); renderMail(); }).catch(() => {});
+</script>
+</body>
+</html>

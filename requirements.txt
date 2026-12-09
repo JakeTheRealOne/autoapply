@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+google-genai
+python-dotenv
+python-multipart
+pytest
+playwright
+google-auth-oauthlib

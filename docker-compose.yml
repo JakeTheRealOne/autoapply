@@ -1,0 +1,17 @@
+# docker compose up -d   then open http://localhost:8000
+services:
+  autoapply:
+    build: .
+    image: autoapply
+    container_name: autoapply
+    ports:
+      # Bound to this computer only: AutoApply has no login, so never expose it to your network.
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8090:8090"  # Gmail sign-in redirect (Connect Gmail)
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/data  # your database, CV and browser profile, same folder as a normal install
+    shm_size: "1gb"  # Chromium needs more shared memory than Docker's 64 MB default
+    restart: unless-stopped

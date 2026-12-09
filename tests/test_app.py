@@ -1269,3 +1269,29 @@ def test_reliability_upgrades_in_chrome(monkeypatch):
         assert snap_resp.status_code == 200 and 'filename="form-snapshot.json"' in snap_resp.headers["content-disposition"]
         assert snap_resp.json() == snap
         browser.close()
+
+
+def test_refuses_requests_from_other_websites(tmp_path, monkeypatch):
+    """A page on another site can post a form or a file to localhost; only the app's own page may change things."""
+    monkeypatch.setattr(db, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.db")
+    from fastapi.testclient import TestClient
+    from app import main
+    monkeypatch.setattr(main, "CV_PATH", tmp_path / "cv.tex")
+    monkeypatch.setattr(main, "CV_DIR", tmp_path / "cv")
+    db.init()
+    c = TestClient(main.app, base_url="http://localhost:8000")
+    cv_file = {"file": ("cv.tex", b"\\documentclass{article}", "text/plain")}
+
+    for headers in ({"Origin": "https://evil.example"}, {"Origin": "http://localhost:3000"}, {"Origin": "null"},
+                    {"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"}):
+        r = c.post("/api/cv", files=cv_file, headers=headers)
+        assert r.status_code == 403, headers
+        assert c.post("/api/internships/score", headers=headers).status_code == 403
+    assert not (tmp_path / "cv.tex").exists()
+
+    # Reading is still allowed (another site cannot see the answer anyway), and so is the app's own page.
+    assert c.get("/api/companies", headers={"Origin": "https://evil.example"}).status_code == 200
+    own = {"Origin": "http://localhost:8000", "Sec-Fetch-Site": "same-origin"}
+    assert c.post("/api/cv", files=cv_file, headers=own).status_code == 200
+    assert c.post("/api/cv", files=cv_file).status_code == 200  # no browser headers: curl, scripts

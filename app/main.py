@@ -3,9 +3,10 @@ import json
 import re
 from collections import Counter
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from google.genai import errors as genai_errors
 from playwright.sync_api import Error as PlaywrightError
 from pydantic import BaseModel
@@ -23,6 +24,21 @@ MAX_ZIP_BYTES = 10_000_000
 
 db.init()
 app = FastAPI(title="AutoApply")
+
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+@app.middleware("http")
+async def same_origin_only(request: Request, call_next):
+    """There is no login, so refuse changes sent by another website open in your browser (CSRF): a page can post a
+    form or a file to localhost without asking. Requests without these headers (curl, tests) are not from a page."""
+    if request.method not in SAFE_METHODS:
+        origin = request.headers.get("origin")
+        fetch_site = request.headers.get("sec-fetch-site", "")
+        if (origin is not None and urlsplit(origin).netloc != request.headers.get("host", "")) or \
+                fetch_site in ("cross-site", "same-site"):
+            return JSONResponse({"detail": "Refused: this request came from another website."}, status_code=403)
+    return await call_next(request)
 
 
 @app.get("/")

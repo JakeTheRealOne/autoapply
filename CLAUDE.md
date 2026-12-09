@@ -15,6 +15,9 @@ inside the app, and tracks replies from Gmail. README.md is the user's manual; t
 - **Private by default.** Data lives in `data/` (git-ignored). Gemini gets the CV *without its contact header*
   (`cv.text`) and non-contact profile facts (`main.FACT_KEYS`); never names, email, phone, address or links. Field
   values from the profile are filled locally after Gemini maps labels to key *names*.
+- **Only its own page may change things.** There is no login, so `main.same_origin_only` refuses POST/PUT/PATCH/DELETE
+  whose `Origin` or `Sec-Fetch-Site` shows another website (CSRF). Every new endpoint gets this for free; never
+  change state from a GET.
 - **Small and plain.** FastAPI + SQLite + one vanilla-JS page, no build step, no framework. Prefer the smallest
   change that fully works; reuse helpers already here. Shortcuts get a `# shortcut: <limit>, <when to upgrade>` comment.
 - **Calm, clear UI.** See docs/STYLEGUIDE.md (tokens, motion). The user is demanding about UI details: every busy

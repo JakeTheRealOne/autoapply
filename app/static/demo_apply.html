@@ -45,6 +45,8 @@
   .aria-radios { display: flex; gap: 8px; }
   .aria-radios button { margin: 0; padding: 6px 14px; font-weight: 500; background: #fff; color: #1d2330; border: 1px solid #c5cad3; }
   .aria-radios button[aria-checked="true"] { background: #263a66; color: #fff; border-color: #263a66; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+  .tag { background: #e8edf7; color: #263a66; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 500; }
 </style>
 </head>
 <body>
@@ -66,6 +68,8 @@
       <div class="field"><label for="country">Country</label>
         <select id="country" name="country" class="ss" aria-hidden="true" tabindex="-1"><option value="">Select…</option>
           <option>Belgium</option><option>France</option><option>Germany</option><option>Netherlands</option><option>Other</option></select></div>
+      <label class="field">Region / Province
+        <select id="region" name="region"><option value="">Select…</option></select></label>
       <label class="field wide">LinkedIn profile URL<input name="linkedin" type="url"></label>
       <label class="field wide">GitHub or portfolio URL<input name="github" type="url"></label>
       <div class="field"><label for="gh-user">GitHub username</label><input id="gh-user" name="gh_user" placeholder="username"><small class="hint">Without https://github.com/</small></div>
@@ -105,6 +109,11 @@
           <button type="button" role="radio" aria-checked="false">Yes</button>
           <button type="button" role="radio" aria-checked="false">No</button>
         </div></div>
+      <div class="field wide"><span id="portal-lbl">Primary working language</span>
+        <button type="button" class="wd-btn" id="portal-lang" aria-labelledby="portal-lbl" aria-haspopup="listbox" aria-expanded="false">Select One</button></div>
+      <div class="field wide"><label for="skills-tags">Technical skills (multi-select)</label>
+        <div class="tags" id="skills-chips"></div>
+        <input id="skills-tags" name="skills_tags" role="combobox" aria-multiselectable="true" placeholder="Type a skill…"></div>
     </div>
 
     <h2>Screening questions</h2>
@@ -215,6 +224,54 @@ for (const btn of document.querySelectorAll("[role=radiogroup] [role=radio]")) {
     for (const s of btn.parentElement.querySelectorAll("[role=radio]")) s.setAttribute("aria-checked", String(s === btn));
   });
 }
+
+// Cascading Country -> Region/Province options (loaded dynamically when Country changes).
+const REGIONS = { Belgium: ["Brussels", "Flanders", "Wallonia"], France: ["Île-de-France", "Auvergne-Rhône-Alpes"], Netherlands: ["North Holland", "South Holland"] };
+document.getElementById("country").addEventListener("change", e => {
+  const reg = document.getElementById("region");
+  reg.innerHTML = `<option value="">Select…</option>` + (REGIONS[e.target.value] || []).map(r => `<option>${r}</option>`).join("");
+});
+
+// Portal-mounted custom dropdown (no listbox in DOM until clicked; mounted on document.body).
+const portalBtn = document.getElementById("portal-lang");
+let portalMenu = null;
+const closePortal = () => { portalMenu?.remove(); portalMenu = null; portalBtn.setAttribute("aria-expanded", "false"); };
+portalBtn.addEventListener("click", () => {
+  if (portalMenu) return closePortal();
+  portalMenu = document.createElement("ul"); portalMenu.className = "wd-list"; portalMenu.setAttribute("role", "listbox");
+  const r = portalBtn.getBoundingClientRect();
+  Object.assign(portalMenu.style, { position: "fixed", left: r.left + "px", top: r.bottom + "px", width: r.width + "px" });
+  for (const lang of ["English", "French", "Dutch", "German"]) {
+    const li = document.createElement("li"); li.setAttribute("role", "option"); li.textContent = lang;
+    li.onclick = () => { portalBtn.textContent = lang; closePortal(); };
+    portalMenu.append(li);
+  }
+  document.body.append(portalMenu); portalBtn.setAttribute("aria-expanded", "true");
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && portalMenu) closePortal(); });
+
+// Multi-select tag combobox (Workday Skills look-alike).
+const SKILL_POOL = ["Python", "JavaScript", "TypeScript", "SQL", "Docker", "AWS", "C++", "Git", "PyTorch"];
+const skIn = document.getElementById("skills-tags"), skChips = document.getElementById("skills-chips");
+let skList = null;
+const closeSk = () => { skList?.remove(); skList = null; };
+skIn.addEventListener("input", () => {
+  closeSk();
+  const q = skIn.value.trim().toLowerCase(); if (!q) return;
+  const hits = SKILL_POOL.filter(s => s.toLowerCase().includes(q));
+  if (!hits.length) return;
+  skList = document.createElement("ul"); skList.className = "wd-list"; skList.setAttribute("role", "listbox");
+  for (const s of hits) {
+    const li = document.createElement("li"); li.setAttribute("role", "option"); li.textContent = s;
+    li.onclick = () => {
+      const chip = document.createElement("span"); chip.className = "tag"; chip.textContent = s; skChips.append(chip);
+      skIn.value = ""; closeSk();
+    };
+    skList.append(li);
+  }
+  skIn.after(skList);
+});
+skIn.addEventListener("keydown", e => { if (e.key === "Escape") closeSk(); });
 </script>
 </body>
 </html>

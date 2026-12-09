@@ -1200,3 +1200,72 @@ def test_smart_widgets_and_formats_in_chrome():
         apply._fill_one(page.main_frame, fields["Preferred start month"], "2027-07-01")
         assert page.input_value("[name=start_month]") == "2027-07"
         browser.close()
+
+
+def test_reliability_upgrades_in_chrome(monkeypatch):
+    """Tests #1–#7: blur verification, portal dropdown peeking, multi-pass cascade, section headings, multi-select tags, failure reasons, and sanitized snapshot."""
+    from pathlib import Path
+    from fastapi.testclient import TestClient
+    from app import apply, llm, main
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    html = (Path(apply.__file__).parent / "static" / "demo_apply.html").read_text(encoding="utf-8")
+    with sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch(channel="chrome")
+        except Exception:
+            pytest.skip("Chrome is not installed")
+        page = browser.new_page()
+        page.set_content(html)
+        monkeypatch.setitem(apply._state, "page", page)
+        monkeypatch.setattr(apply, "_on_worker", lambda fn, *a: fn(*a))
+
+        # 1. Section headings & multi-select tag detection
+        fields = apply._extract()
+        by_lbl = {f["label"]: f for f in fields}
+        assert by_lbl["School name"]["section"] == "Education"
+        assert by_lbl["Work authorization status"]["section"] == "Eligibility"
+        assert by_lbl["Technical skills (multi-select)"]["multi"] is True
+        assert by_lbl["Primary working language"]["options"] == []  # portal not mounted yet
+
+        # 2. Portal-mounted custom dropdown peeking discovers live options without leaving menu open
+        apply._peek_custom_options(fields)
+        assert by_lbl["Primary working language"]["options"] == ["English", "French", "Dutch", "German"]
+        assert page.locator("body > ul[role=listbox]").count() == 0
+
+        # 3. Multi-select tag combobox adds each tag individually
+        apply._fill_one(page.main_frame, by_lbl["Technical skills (multi-select)"], "Python, SQL, AWS")
+        assert page.locator("#skills-chips .tag").all_inner_texts() == ["Python", "SQL", "AWS"]
+
+        # 4. Post-fill blur verification catches silent React/Workday wipe on blur
+        page.evaluate("""() => {
+          const el = document.querySelector('[name=field]');
+          el.addEventListener('blur', () => { el.value = ''; }, { once: true });
+        }""")
+        with pytest.raises(ValueError, match="cleared after blur"):
+            apply._fill_one(page.main_frame, by_lbl["Field of study"], "Computer Science")
+        assert "cleared its value after blur" in apply._failure_reason(ValueError("value cleared after blur"))
+        assert "overlay or cookie banner" in apply._failure_reason(RuntimeError("div intercepts pointer events"))
+
+        # 5. Multi-pass cascading fill: Country="Belgium" populates Region -> Pass 2 fills "Brussels"
+        monkeypatch.setattr(llm, "map_fields", lambda fs, keys, job: {
+            f["id"]: ("country" if f["label"] == "Country" else "region" if f["label"] == "Region / Province" else "")
+            for f in fs
+        })
+        monkeypatch.setattr(llm, "answer_from_cv", lambda *a: {})
+        res = apply.fill_page({"title": "T", "company": "C"}, {"country": "Belgium", "region": "Brussels"}, "")
+        assert page.eval_on_selector("#country", "e => e.value") == "Belgium"
+        assert page.eval_on_selector("#region", "e => e.value") == "Brussels"
+        assert res["filled"] >= 2
+
+        # 6. Sanitized form snapshot exposes structure with ZERO personal values
+        page.fill("[name=first]", "SecretName")
+        snap = apply.form_snapshot()
+        assert "SecretName" not in json.dumps(snap)
+        first_f = next(f for f in snap["fields"] if f["label"] == "First name")
+        assert first_f["has_value"] is True and first_f["section"] == "Your details"
+        monkeypatch.setattr(main.apply, "form_snapshot", lambda: snap)
+        c = TestClient(main.app)
+        snap_resp = c.get("/api/apply/snapshot")
+        assert snap_resp.status_code == 200 and 'filename="form-snapshot.json"' in snap_resp.headers["content-disposition"]
+        assert snap_resp.json() == snap
+        browser.close()

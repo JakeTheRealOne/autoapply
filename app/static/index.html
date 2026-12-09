@@ -844,7 +844,8 @@ function questionsForm(s) {
     const input = opts.length ? `<select data-q="${id}"><option value=""></option>${opts.map(o => `<option>${esc(o)}</option>`).join("")}</select>`
       : f.type === "textarea" ? `<textarea data-q="${id}" rows="3"${ph}></textarea>` : `<input data-q="${id}"${inType}${ph}>`;
     return `<label class="q"><span>${esc(f.label || "(field without a label)")}${f.required ? ' <span class="req">required</span>' : ""}</span>${
-      f.hint ? `<span class="sub">${esc(f.hint)}</span>` : ""}${input}</label>`;
+      f.hint ? `<span class="sub">${esc(f.hint)}</span>` : ""}${
+      f.reason ? `<span class="status-line error">${esc(f.reason)}</span>` : ""}${input}</label>`;
   }).join("");
   return qs ? `<form class="questions" id="q-form">${qs}<button class="btn small" ${s.busy ? "disabled" : ""}>Save answers and fill</button></form>` : "";
 }
@@ -862,7 +863,11 @@ function browseDock(j) {
       ${questionsForm(s)}
       ${!j.tailored ? "" : j.has_pdf ? `<span class="sub">When you click the page's CV upload, the app offers your tailored PDF.</span>`
         : `<span class="sub">Tailored before PDFs existed: press Tailor again on the posting to get the one-page PDF.</span>`}
-      <span class="sub">Passwords and the final Submit are always yours. Click the page before typing: your keys go to it while it has focus.</span>
+      <div class="line" style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+        <span class="sub">Passwords and the final Submit are always yours. Click the page before typing: your keys go to it while it has focus.</span>
+        <a class="btn ghost small" href="/api/apply/snapshot" download="form-snapshot.json"
+          title="Downloads the form's fields, types and options (no personal data) to help debug broken sites">Form snapshot</a>
+      </div>
     </div>`;
   return `${dock.open ? more : ""}<div class="b-dock-row">
     <span class="b-dock-title" title="${esc(j.title)} · ${esc(j.company)}"><b>${esc(j.title)}</b><span class="sub">${esc(j.company)}</span></span>

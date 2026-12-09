@@ -339,6 +339,17 @@ EXTRACT_JS = r"""() => {
     const m = hint.match(/\b(?:yyyy[-/.]mm(?:[-/.]dd)?|dd[-/.]mm[-/.]yyyy|mm[-/.]dd[-/.]yyyy|mm[-/.]yyyy)\b/i);
     return m ? m[0] : "";
   };
+  // Nearest preceding section heading (h2/h3/h4/role=heading) so repeated fields like "Start date" have context.
+  const sectionOf = (el, label) => {
+    const root = el.getRootNode();
+    const heads = [...(root.querySelectorAll ? root.querySelectorAll("h1, h2, h3, h4, [role=heading]") : [])]
+      .filter(h => !h.contains(el) && (h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+    for (let i = heads.length - 1; i >= 0; i--) {
+      const t = noStar(text(heads[i]));
+      if (t && t.length <= 80 && t !== label) return t;
+    }
+    return "";
+  };
   // Collect controls across document and any open shadow DOMs; process <select> first so proxies are tagged.
   const collected = [];
   const walk = root => {
@@ -359,9 +370,10 @@ EXTRACT_JS = r"""() => {
       const grp = el.closest("[role=radiogroup],[role=group],fieldset") || el.parentElement;
       const gkey = "aria:" + (grp?.dataset.aaGrpKey || (grp && (grp.dataset.aaGrpKey = "g" + Math.random().toString(36).slice(2, 8))) || Math.random());
       const id = el.dataset.aaId || (el.dataset.aaId = "f" + Math.random().toString(36).slice(2, 9));
-      const g = radios[gkey] ||= { id, type: "aria-radio", label: noStar(groupLabel(el)), options: [], value: "",
+      const lbl = noStar(groupLabel(el));
+      const g = radios[gkey] ||= { id, type: "aria-radio", label: lbl, section: sectionOf(el, lbl), options: [], value: "",
         required: el.getAttribute("aria-required") === "true" || grp?.getAttribute("aria-required") === "true",
-        placeholder: "", hint: "", pattern: "", min: "", max: "", maxlength: 0, inputmode: "", mask: "" };
+        placeholder: "", hint: "", pattern: "", min: "", max: "", maxlength: 0, inputmode: "", mask: "", multi: false };
       const opt = text(el) || el.getAttribute("aria-label") || "";
       if (opt) { g.options.push(opt); if (el.getAttribute("aria-checked") === "true") g.value = opt; el.dataset.aaGroup = g.id; }
       continue;
@@ -377,9 +389,10 @@ EXTRACT_JS = r"""() => {
       const lb = ctrlId && ((root.getElementById ? root.getElementById(ctrlId) : null) || document.getElementById(ctrlId));
       const opts = lb ? [...lb.querySelectorAll("[role=option]")].map(o => text(o)).filter(Boolean) : [];
       const lbl = labelOf(el).slice(0, 200);
-      out.push({ id, type: "custom-select", label: lbl, required: el.getAttribute("aria-required") === "true",
+      out.push({ id, type: "custom-select", label: lbl, section: sectionOf(el, lbl),
+        required: el.getAttribute("aria-required") === "true",
         value: val, proxy: false, mask: "", placeholder: "", hint: hintOf(el, lbl), pattern: "", min: "", max: "",
-        maxlength: 0, inputmode: "", options: opts });
+        maxlength: 0, inputmode: "", multi: false, options: opts });
       continue;
     }
     // Rich-text contenteditable answer box
@@ -387,9 +400,10 @@ EXTRACT_JS = r"""() => {
       if (!vis(el)) continue;
       const id = el.dataset.aaId || (el.dataset.aaId = "f" + Math.random().toString(36).slice(2, 9));
       const lbl = labelOf(el).slice(0, 200);
-      out.push({ id, type: "contenteditable", label: lbl, required: el.getAttribute("aria-required") === "true",
+      out.push({ id, type: "contenteditable", label: lbl, section: sectionOf(el, lbl),
+        required: el.getAttribute("aria-required") === "true",
         value: text(el), proxy: false, mask: "", placeholder: el.getAttribute("data-placeholder") || "",
-        hint: hintOf(el, lbl), pattern: "", min: "", max: "", maxlength: 0, inputmode: "", options: [] });
+        hint: hintOf(el, lbl), pattern: "", min: "", max: "", maxlength: 0, inputmode: "", multi: false, options: [] });
       continue;
     }
     let type = role === "combobox" && tag === "INPUT" ? "combobox" : (el.type || tag).toLowerCase();
@@ -408,9 +422,10 @@ EXTRACT_JS = r"""() => {
     // ^ styled radios and checkboxes (Bootstrap) hide the real input at opacity 0 and show their label instead
     const id = el.dataset.aaId || (el.dataset.aaId = "f" + Math.random().toString(36).slice(2, 9));
     if (type === "radio") {
-      const g = radios[el.name || id] ||= { id, type, label: noStar(groupLabel(el) || el.name), options: [], value: "",
+      const lbl = noStar(groupLabel(el) || el.name);
+      const g = radios[el.name || id] ||= { id, type, label: lbl, section: sectionOf(el, lbl), options: [], value: "",
         required: el.required || el.closest("[aria-required=true]") !== null,
-        placeholder: "", hint: "", pattern: "", min: "", max: "", maxlength: 0, inputmode: "", mask: "" };
+        placeholder: "", hint: "", pattern: "", min: "", max: "", maxlength: 0, inputmode: "", mask: "", multi: false };
       g.options.push(labelOf(el)); if (el.checked) g.value = labelOf(el);
       if (el.required) g.required = true;
       el.dataset.aaGroup = g.id; continue;
@@ -421,6 +436,8 @@ EXTRACT_JS = r"""() => {
     const lbl = (byProxy && real(byProxy) ? noStar(byProxy) : labelOf(el)).slice(0, 200);
     const ph = (el.placeholder || "").trim().slice(0, 120);
     const hint = hintOf(el, lbl);
+    const multi = type === "combobox" && (el.getAttribute("aria-multiselectable") === "true" || el.hasAttribute("multiple")
+      || !!el.closest("[aria-multiselectable=true], [class*=multi-select], [class*=multiselect]"));
     let val = "";
     if (type === "checkbox") val = el.checked ? "yes" : "";
     else if (["file", "password"].includes(type)) val = "";
@@ -430,9 +447,9 @@ EXTRACT_JS = r"""() => {
       const sv = el.closest("[class*=control],[class*=select]")?.querySelector("[class*=singleValue],[class*=single-value]");
       val = sv && real(text(sv)) ? text(sv) : "";
     } else val = el.value;
-    out.push({ id, type, label: lbl,
+    out.push({ id, type, label: lbl, section: sectionOf(el, lbl),
       required: el.required || [el, proxy].some(x => x?.getAttribute("aria-required") === "true"),
-      value: val, proxy: !!proxy, placeholder: ph, hint,
+      value: val, proxy: !!proxy, placeholder: ph, hint, multi,
       pattern: el.getAttribute("pattern") || "", min: el.getAttribute("min") || "", max: el.getAttribute("max") || "",
       maxlength: el.maxLength > 0 && el.maxLength < 100000 ? el.maxLength : 0,
       inputmode: el.getAttribute("inputmode") || "",
@@ -653,6 +670,75 @@ def _click_listed(frame, value: str, required: bool, f: dict | None = None) -> N
         raise ValueError("no matching option")
 
 
+def _scroll_center(locator) -> None:
+    """Scroll target to viewport center so sticky headers or GDPR footers don't intercept clicks."""
+    try:
+        locator.evaluate("e => e.scrollIntoView({block: 'center', inline: 'nearest'})")
+    except Exception:
+        pass
+
+
+def _blur_and_check(frame, sel: str, allow_single_value: bool = False) -> None:
+    """Dispatch blur and verify the widget did not silently wipe its value (common on React/Workday)."""
+    ok = frame.evaluate("""([sel, allowSv]) => {
+      const el = document.querySelector(sel);
+      if (!el) return true;
+      el.blur?.();
+      if ((el.value || "").trim()) return true;
+      if (allowSv) {
+        const box = el.closest("[class*=control],[class*=select],[class*=multi],[role=combobox]") || el.parentElement;
+        if (box?.querySelector("[class*=singleValue],[class*=single-value],[class*=multiValue],[class*=tag],[class*=chip]")) return true;
+      }
+      return false;
+    }""", [sel, allow_single_value])
+    if not ok:
+        raise ValueError("value cleared after blur")
+
+
+def _failure_reason(exc: Exception) -> str:
+    msg = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
+    low = msg.lower()
+    if "intercepts pointer events" in low:
+        return "Blocked by an overlay or cookie banner — dismiss it on the page"
+    if "no matching option" in low:
+        return "No matching option in the dropdown"
+    if "value cleared after blur" in low:
+        return "Field cleared its value after blur — fill it on the page"
+    if "phone field changed" in low:
+        return "Phone widget reformatted the number — check it on the page"
+    if "timeout" in low:
+        return "Field did not respond in time"
+    return msg[:140]
+
+
+def _peek_custom_options(fields: list[dict]) -> None:
+    """For portal-mounted custom dropdowns with no DOM options yet, click to read live options, then Escape."""
+    page = _current_page()
+    peeked = 0
+    for f in fields:
+        if f["type"] != "custom-select" or f.get("value") or f.get("options") or peeked >= 8:
+            continue
+        frame = _find_frame(page, f)
+        sel = f'[data-aa-id="{f["id"]}"]'
+        try:
+            _scroll_center(frame.locator(sel))
+            frame.click(sel, timeout=2000)
+            for _ in range(4):
+                frame.wait_for_timeout(150)
+                opts = frame.evaluate(LISTED_JS)
+                if opts:
+                    f["options"] = opts
+                    break
+            frame.page.keyboard.press("Escape")
+            frame.wait_for_timeout(100)
+            peeked += 1
+        except Exception:
+            try:
+                frame.page.keyboard.press("Escape")
+            except Exception:
+                pass
+
+
 def _fill_one(frame, f: dict, value: str) -> None:
     sel = f'[data-aa-id="{f["id"]}"]'
     typ = f["type"]
@@ -661,30 +747,66 @@ def _fill_one(frame, f: dict, value: str) -> None:
         if i is None:
             raise ValueError("no matching option")
         if typ == "radio":
-            frame.locator(f'[data-aa-group="{f["id"]}"]').nth(i).check(force=True, timeout=3000)
+            loc = frame.locator(f'[data-aa-group="{f["id"]}"]').nth(i)
+            _scroll_center(loc)
+            loc.check(force=True, timeout=3000)
         elif typ == "aria-radio":
-            frame.locator(f'[data-aa-group="{f["id"]}"]').nth(i).click(timeout=3000)
-        elif f.get("proxy"):  # hidden behind a custom dropdown: set it directly; the widget redraws on "change"
+            loc = frame.locator(f'[data-aa-group="{f["id"]}"]').nth(i)
+            _scroll_center(loc)
+            loc.click(timeout=3000)
+        elif f.get("proxy"):  # hidden behind a custom dropdown: set it directly; fallback to clicking proxy if needed
             frame.evaluate(SET_SELECT_JS, [sel, f["options"][i]])
+            if not frame.eval_on_selector(sel, "e => e.value"):
+                _scroll_center(frame.locator(f'[data-aa-proxy="{f["id"]}"]'))
+                frame.click(f'[data-aa-proxy="{f["id"]}"]', timeout=3000)
+                _click_listed(frame, f["options"][i], required=True, f=f)
         else:
+            _scroll_center(frame.locator(sel))
             frame.select_option(sel, label=f["options"][i], timeout=3000)
     elif typ == "custom-select":  # Workday/Radix/MUI button dropdown: click to open, then pick matching option
-        frame.click(sel, timeout=3000)
+        loc = frame.locator(sel)
+        _scroll_center(loc)
+        loc.click(timeout=3000)
         _click_listed(frame, value, required=True, f=f)
     elif typ == "checkbox":
+        _scroll_center(frame.locator(sel))
         frame.set_checked(sel, value.strip().lower() in YES, timeout=3000)
     elif typ == "search-select":  # options load as you type: open it, type, click the match
-        frame.click(f'[data-aa-proxy="{f["id"]}"]', timeout=3000)
+        loc = frame.locator(f'[data-aa-proxy="{f["id"]}"]')
+        _scroll_center(loc)
+        loc.click(timeout=3000)
         frame.wait_for_timeout(200)
         frame.page.keyboard.type(value, delay=30)  # into the search box the dropdown just focused
         _click_listed(frame, value, required=True, f=f)
-    elif typ == "combobox":  # react-select, Workday: type to filter, then click the match
+    elif typ == "combobox":  # react-select, Workday: type sequentially to trigger search, click match, verify
         box = frame.locator(sel)
-        box.click(timeout=3000)
-        box.fill(value, timeout=3000)
-        _click_listed(frame, value, required=False, f=f)
+        _scroll_center(box)
+        if f.get("multi") and "," in value:
+            tags = [t.strip() for t in value.split(",") if t.strip()]
+            added = 0
+            for tag in tags[:10]:
+                box.click(timeout=3000)
+                box.press("Control+A")
+                box.press("Delete")
+                box.press_sequentially(tag, delay=20, timeout=5000)
+                try:
+                    _click_listed(frame, tag, required=False, f=f)
+                    added += 1
+                except ValueError:
+                    frame.page.keyboard.press("Escape")
+            if not added:
+                raise ValueError("no matching option")
+        else:
+            val = format_value(value, f)
+            box.click(timeout=3000)
+            box.press("Control+A")
+            box.press("Delete")
+            box.press_sequentially(val, delay=20, timeout=5000)
+            _click_listed(frame, val, required=False, f=f)
+            _blur_and_check(frame, sel, allow_single_value=True)
     elif typ == "contenteditable":
         box = frame.locator(sel)
+        _scroll_center(box)
         box.click(timeout=3000)
         box.press("Control+A")
         box.press("Delete")
@@ -693,6 +815,7 @@ def _fill_one(frame, f: dict, value: str) -> None:
         # Phone widgets reformat and pick the country flag as you type, and often start with "+1": clear, then type.
         val = format_value(value, f)
         box = frame.locator(sel)
+        _scroll_center(box)
         box.click(timeout=3000)
         box.press("Control+A")
         box.press("Delete")
@@ -702,7 +825,12 @@ def _fill_one(frame, f: dict, value: str) -> None:
             if not _phone_matches(box.input_value(), val):
                 raise ValueError("the phone field changed the number")
     else:
-        frame.fill(sel, format_value(value, f), timeout=3000)
+        val = format_value(value, f)
+        loc = frame.locator(sel)
+        _scroll_center(loc)
+        loc.fill(val, timeout=3000)
+        if val.strip():
+            _blur_and_check(frame, sel)
 
 
 def to_mask(value: str, mask: str) -> str:
@@ -741,17 +869,17 @@ def _find_frame(page, f: dict):
     return page.frames[idx] if 0 <= idx < len(page.frames) else page.main_frame
 
 
-def _fill(items: list[tuple[dict, str]]) -> list[str]:
+def _fill(items: list[tuple[dict, str]]) -> dict[str, str]:
     page = _current_page()
-    failed = []
+    failed: dict[str, str] = {}
     for f, value in items:
         if f["type"] in ("password", "file"):  # passwords are always yours; files need a PDF we can't build
             continue
         frame = _find_frame(page, f)
         try:
             _fill_one(frame, f, value)
-        except Exception:
-            failed.append(f["id"])
+        except Exception as e:
+            failed[f["id"]] = _failure_reason(e)
     return failed
 
 
@@ -919,16 +1047,23 @@ def open_url(url: str) -> None:
     _on_worker(_open, url)
 
 
-def _public(f: dict, known: str = "") -> dict:
+CASCADE_TYPES = {"select-one", "radio", "aria-radio", "custom-select", "combobox", "search-select"}
+
+
+def _public(f: dict, known: str = "", reason: str = "") -> dict:
     out = {k: f[k] for k in ("id", "type", "label", "required")}
     opts = f.get("options") or []
     out["options"] = shortlist_options(opts, known) if known and len(opts) > 60 else opts
+    if f.get("section"):
+        out["section"] = f["section"]
     if fmt := detect_format(f):
         out["format"] = fmt
     if f.get("placeholder"):
         out["placeholder"] = f["placeholder"]
     if f.get("hint"):
         out["hint"] = f["hint"]
+    if reason:
+        out["reason"] = reason
     return out
 
 
@@ -955,13 +1090,10 @@ def _answer_from_cv(questions: list[dict], plan: list, fields: list[dict], known
     return still, answered
 
 
-def fill_page(job: dict, values: dict[str, str], known: str = "") -> dict:
-    """Fill every empty field we have a value for (formatted to match the field's expected format/options),
-    or that your CV and facts (`known`) answer; return the rest as questions for you."""
-    fields = _on_worker(_extract)
-    empty = [f for f in fields if not f["value"]]
-    askable = [f for f in empty if f["type"] not in ("file", "password")]
-    # Checkboxes are usually consent: never map or auto-tick them, leave them for the human.
+def _plan_and_fill(fields: list[dict], target_empty: list[dict], job: dict, values: dict[str, str],
+                   known: str) -> tuple[int, list[dict], list[dict], dict[str, str], bool]:
+    """Map, answer from CV, and fill `target_empty` fields; returns (filled_count, answered, questions, failed_map, cascaded)."""
+    askable = [f for f in target_empty if f["type"] not in ("file", "password")]
     mappable = [f for f in askable if f["type"] != "checkbox"]
     mappable_for_llm = [_public(f) for f in mappable]
     keys = llm.map_fields(mappable_for_llm, list(values), job) if mappable and values else {}
@@ -976,22 +1108,100 @@ def fill_page(job: dict, values: dict[str, str], known: str = "") -> dict:
             questions.append(f)
     questions, answered = _answer_from_cv(questions, plan, fields, known, job)
     # A date or value already typed in the wrong format ("06/2028" where the page wants "YYYY-MM") is rewritten as asked.
-    for f in fields:
-        if f["value"]:
-            reformatted = format_value(f["value"], f)
-            if reformatted != f["value"] and fits(f, reformatted):
-                plan.append((f, reformatted))
-    failed = set(_on_worker(_fill, plan))
-    questions += [f for f, _ in plan if f["id"] in failed]
+    if target_empty is None or len(target_empty) == len([f for f in fields if not f["value"]]):
+        for f in fields:
+            if f["value"]:
+                reformatted = format_value(f["value"], f)
+                if reformatted != f["value"] and fits(f, reformatted):
+                    plan.append((f, reformatted))
+    raw_failed = _on_worker(_fill, plan) if plan else {}
+    failed_map = raw_failed if isinstance(raw_failed, dict) else {fid: "" for fid in raw_failed}
+    questions += [f for f, _ in plan if f["id"] in failed_map]
+    cascaded = any(f["type"] in CASCADE_TYPES and f["id"] not in failed_map for f, _ in plan)
+    return (
+        len(plan) - len(failed_map),
+        [a for a in answered if a["id"] not in failed_map],
+        questions,
+        failed_map,
+        cascaded,
+    )
+
+
+def fill_page(job: dict, values: dict[str, str], known: str = "") -> dict:
+    """Fill every empty field we have a value for (formatted to match the field's expected format/options),
+    or that your CV and facts (`known`) answer; runs a second pass if selecting a dropdown reveals new fields."""
+    fields = _on_worker(_extract)
+    if any(f["type"] == "custom-select" and not f["value"] and not f.get("options") for f in fields):
+        _on_worker(_peek_custom_options, fields)
+    empty = [f for f in fields if not f["value"]]
+    filled, answered, questions, failed_map, cascaded = _plan_and_fill(fields, empty, job, values, known)
+
+    # Pass 2: if a dropdown/radio changed the form (e.g. Country -> State/Province or Yes -> follow-up), fill new fields.
+    if cascaded:
+        seen_ids = {f["id"] for f in fields}
+        empty_opt_ids = {f["id"] for f in fields if f["type"] == "select-one" and not f.get("options")}
+        time.sleep(0.45)
+        fields2 = _on_worker(_extract)
+        newly_ready = [
+            f for f in fields2
+            if not f["value"] and (f["id"] not in seen_ids or (f["id"] in empty_opt_ids and f.get("options")))
+        ]
+        if newly_ready:
+            if any(f["type"] == "custom-select" and not f.get("options") for f in newly_ready):
+                _on_worker(_peek_custom_options, newly_ready)
+            f2, a2, q2, fail2, _ = _plan_and_fill(fields2, newly_ready, job, values, known)
+            filled += f2
+            answered += a2
+            failed_map.update(fail2)
+            # Replace any previously empty-option question with Pass 2's outcome
+            replaced = {f["id"] for f in newly_ready}
+            questions = [q for q in questions if q["id"] not in replaced] + q2
+            fields = fields2
+            empty = [f for f in fields if not f["value"]]
+
     questions.sort(key=lambda f: not f["required"])
     return {
         "fields": len(fields),
-        "filled": len(plan) - len(failed),
-        "answered": [a for a in answered if a["id"] not in failed],
-        "questions": [_public(f) for f in questions],
+        "filled": filled,
+        "answered": answered,
+        "questions": [_public(f, reason=failed_map.get(f["id"], "")) for f in questions],
         "files": [f["label"] for f in empty if f["type"] == "file"],
         "passwords": sum(f["type"] == "password" for f in fields),
+        "failed_reasons": {k: v for k, v in failed_map.items() if v},
     }
+
+
+def form_snapshot() -> dict:
+    """Sanitized DOM structure of the current form (zero personal values) for debugging broken sites."""
+    def _snap():
+        fields = _extract()
+        if any(f["type"] == "custom-select" and not f["value"] and not f.get("options") for f in fields):
+            _peek_custom_options(fields)
+        page = _current_page()
+        return {
+            "url": page.url,
+            "fields": [
+                {
+                    "type": f["type"],
+                    "section": f.get("section", ""),
+                    "label": f["label"],
+                    "required": f["required"],
+                    "format": detect_format(f),
+                    "placeholder": f.get("placeholder", ""),
+                    "hint": f.get("hint", ""),
+                    "pattern": f.get("pattern", ""),
+                    "min": f.get("min", ""),
+                    "max": f.get("max", ""),
+                    "maxlength": f.get("maxlength", 0),
+                    "proxy": f.get("proxy", False),
+                    "multi": f.get("multi", False),
+                    "options": f.get("options", [])[:80],
+                    "has_value": bool(f.get("value")),
+                }
+                for f in fields
+            ],
+        }
+    return _on_worker(_snap)
 
 
 def stream_start(width: int, height: int) -> None:
@@ -1037,4 +1247,6 @@ def field_type(field_id: str) -> str:
 def fill_answers(items: list[tuple[str, str]]) -> list[str]:
     """Fill fields you answered, by the ids from the last fill_page. Returns ids that failed."""
     plan = [(_state["fields"][i], v) for i, v in items if i in _state["fields"]]
-    return _on_worker(_fill, plan) + [i for i, _ in items if i not in _state["fields"]]
+    res = _on_worker(_fill, plan) if plan else {}
+    failed = list(res) if isinstance(res, dict) else list(res)
+    return failed + [i for i, _ in items if i not in _state["fields"]]

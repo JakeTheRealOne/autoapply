@@ -422,6 +422,17 @@ def apply_fill(internship_id: int):
         raise HTTPException(409, f"Browser problem: {e.message.splitlines()[0]}")
 
 
+@app.get("/api/apply/snapshot")
+def apply_snapshot():
+    """Sanitized JSON snapshot of the open form's fields/options (no personal values) for debugging broken sites."""
+    snap = _browser(apply.form_snapshot)
+    return Response(
+        json.dumps(snap, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="form-snapshot.json"'},
+    )
+
+
 # ---------- Live view of the Chrome tab (see apply.py) ----------
 
 MAX_UPLOAD_BYTES = 20_000_000

@@ -222,7 +222,7 @@ def shorten_cv(cv_tex: str, title: str, company: str, description: str, lines: i
 def answer_from_cv(fields: list[dict], known: str, job: dict, context: str, today: str) -> dict[str, tuple[str, str]]:
     """Answers to form questions that my CV and facts settle: {field id: (answer, why)}. Unknown ones are left out."""
     listing = "\n".join(
-        f"{f['id']} | {f['type']} | {f['label']}"
+        f"{f['id']} | {f['type']} | " + (f"[{f['section']}] " if f.get("section") else "") + f"{f['label']}"
         + (f" | format: {f['format']}" if f.get("format") else "")
         + (f" | options: {' / '.join(o for o in f['options'][:60] if o)}" if f.get("options") else "")
         for f in fields)
@@ -262,7 +262,7 @@ def answer_from_cv(fields: list[dict], known: str, job: dict, context: str, toda
 def map_fields(fields: list[dict], keys: list[str], job: dict) -> dict[str, str]:
     """For each form field id, the data key that answers it. Only labels and key names are sent, never values."""
     listing = "\n".join(
-        f"{f['id']} | {f['type']} | {f['label']}"
+        f"{f['id']} | {f['type']} | " + (f"[{f['section']}] " if f.get("section") else "") + f"{f['label']}"
         + (f" | format: {f['format']}" if f.get("format") else "")
         + (f" | options: {', '.join(o for o in f['options'][:60] if o)}" if f.get("options") else "")
         for f in fields)
